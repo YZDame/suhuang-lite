@@ -41,9 +41,46 @@ function apiResponse(text = decisionText) {
   return Response.json({ choices: [{ finish_reason: 'stop', message: { content: text } }] });
 }
 
+function nativeAccountReply(url, { headers, body }) {
+  if (!url.startsWith('https://account.suhuangscroll.com/')) return null;
+  const { pathname } = new URL(url);
+  if (pathname === '/api/user/login' || pathname === '/api/user/auth/refresh') {
+    const user = body ? JSON.parse(body).username : headers.Cookie.includes('free') ? 'free' : 'paid';
+    if (user !== 'paid' && user !== 'free') return Response.json({ success: false });
+    return Response.json({ success: true, data: { access_token: `jwt-${user}` } }, {
+      headers: { 'Set-Cookie': `new_api_refresh=refresh-${user}; HttpOnly` },
+    });
+  }
+  if (pathname === '/api/user/auth/logout') return Response.json({ success: true });
+  if (pathname === '/api/status') return Response.json({ success: true, data: {
+    quota_per_unit: 500000, quota_display_type: 'CNY', usd_exchange_rate: 7,
+  } });
+  if (pathname === '/lite-pro/entitlement') {
+    const hasPro = headers.Authorization === 'Bearer jwt-paid';
+    return Response.json({ success: true, data: {
+      id: hasPro ? 42 : 43, username: hasPro ? 'paid' : 'free', quota: 568571, hasPro,
+    } });
+  }
+  if (pathname === '/api/token/search') return Response.json({ success: true, data: { items: [{
+    id: 1, name: 'Suhuang Lite', status: 1, model_limits_enabled: true, model_limits: 'deepseek-flash',
+    unlimited_quota: true, expired_time: -1,
+  }] } });
+  if (pathname === '/api/token/1/key') return Response.json({ success: true, data: { key: 'suhuang-official-123456' } });
+  return null;
+}
+
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'suhuang-lite-test-'));
-  const runtime = createRuntime({ directory, credentials: fakeCredentials(), fetchImpl: async () => apiResponse(), ...options });
+  const { signedIn = true, fetchImpl = async () => apiResponse(), ...runtimeOptions } = options;
+  const credentials = fakeCredentials();
+  if (signedIn) {
+    await credentials.modifyRecord('dsh-suhuang-lite/official-session', () => ({
+      kind: 'grant', payload: { key: 'refresh-paid' },
+    }));
+  }
+  const runtime = createRuntime({ directory, credentials, ...runtimeOptions,
+    fetchImpl: async (url, request) => nativeAccountReply(url, request) ?? fetchImpl(url, request),
+  });
   t.after(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }); });
   const listening = once(runtime.bridge, 'listening');
   runtime.bridge.listen(0, '127.0.0.1');
@@ -940,4 +977,72 @@ test('select-spec validates and remembers savedSpec across runs, and status dist
   st = await f.status();
   assert.equal(st.phase, 'error');
   assert.equal(st.reviewStop, false);
+});
+
+test('Native login keeps Pro tied to the paid account and checks authorization before every run', async t => {
+  const requests = [];
+  const f = await fixture(t, {
+    signedIn: false,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, auth: options.headers.Authorization });
+      return apiResponse();
+    },
+  });
+  await f.poll();
+  const login = username => f.ui('account-login', { username, password: 'synthetic-password' });
+  assert.equal((await f.status()).account.connected, false);
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+  assert.equal((await f.start()).status, 422);
+  assert.equal((await login('wrong')).status, 422);
+
+  const ordinary = await (await login('free')).json();
+  assert.equal(ordinary.account.connected, true);
+  assert.equal(ordinary.account.name, 'free');
+  assert.equal(ordinary.account.balance, 7.96);
+  assert.equal(ordinary.account.isPro, false);
+  assert.equal((await f.start()).status, 403);
+  assert.equal((await f.ui('toggle-pro', { enabled: true })).status, 403);
+  assert.equal((await f.ui('verify-pro', { code: 'old-code' })).status, 400);
+  assert.equal((await f.start('official')).status, 200);
+  const { runId } = await f.poll();
+  assert.equal((await giveCard(f, runId, paperKey)).decision.score, 4);
+  assert.deepEqual(requests, [{ url: 'https://account.suhuangscroll.com/v1/chat/completions', auth: 'Bearer sk-suhuang-official-123456' }]);
+  assert.equal((await f.ui('stop')).status, 200);
+
+  const paid = await (await login('paid')).json();
+  assert.equal(paid.account.name, 'paid');
+  assert.equal(paid.account.isPro, true);
+  assert.equal(paid.account.proUnlocked, true);
+  assert.equal((await f.start()).status, 200);
+  assert.equal((await f.ui('stop')).status, 200);
+  assert.equal((await (await f.ui('toggle-pro', { enabled: false })).json()).account.proUnlocked, false);
+  assert.equal((await f.start()).status, 403);
+  assert.equal((await (await f.ui('toggle-pro', { enabled: true })).json()).account.proUnlocked, true);
+
+  const customRes = await f.ui('save-custom-api', {
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'deepseek/deepseek-chat-v3',
+    key: 'sk-custom-router-999',
+  });
+  assert.equal(customRes.status, 200);
+  assert.deepEqual((await customRes.json()).customApi, {
+    baseUrl: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat-v3',
+  });
+  assert.equal((await f.start()).status, 200);
+  const customRun = (await f.poll()).runId;
+  assert.equal((await giveCard(f, customRun, nextPaperKey)).decision.score, 4);
+  assert.deepEqual(requests.at(-1), {
+    url: 'https://openrouter.ai/api/v1/chat/completions', auth: 'Bearer sk-custom-router-999',
+  });
+  assert.equal((await f.ui('stop')).status, 200);
+  const switched = await (await login('free')).json();
+  assert.equal(switched.account.proUnlocked, false);
+  assert.equal((await f.start()).status, 403);
+  const loggedOut = await (await f.ui('account-logout')).json();
+  assert.equal(loggedOut.account.connected, false);
+  assert.equal(loggedOut.account.balance, null);
+  assert.equal(loggedOut.account.isPro, false);
+  assert.equal((await f.start('official')).status, 422);
+  const callback = await fetch(`http://127.0.0.1:${f.runtime.bridge.address().port}/v1/auth/callback?token=unused&pro=1`);
+  assert.equal(callback.status, 404);
 });

@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
 
     const messages = {
       zh: {
-        title: '苏黄共阅 Lite',
+        title: '苏黄共阅',
         subtitle: '自动读取智学网答卷并调用模型评分',
         tabHint: '在右侧边栏打开苏黄共阅阅卷台，边看会话边控制智学网自动阅卷。',
         rightPanelHint: '当前没有打开的会话，已改在主面板打开；如需停靠右侧栏，请先打开或新建一个会话。',
@@ -50,6 +50,10 @@ window.__ModuleLoader__.load({
         scoreUnit: '分',
         stepUnit: '步长',
         model: '模型连接',
+        officialChannel: '官方通道',
+        officialPaygTag: '按量计费',
+        officialBalancePrefix: '余额',
+        officialNeedLogin: '请先在设置中登录账号并充值',
         api: 'API Key',
         harness: 'Harness 模型',
         apiFull: '自填 DeepSeek API Key',
@@ -75,7 +79,8 @@ window.__ModuleLoader__.load({
         needTab: '请先连接一个智学网阅卷页。',
         needPageReady: '请先在智学网进入具体题目批改画面。',
         needSpec: '请先选择当前题目的评分细则。',
-        needModel: '请先完成模型连接配置。',
+        needModel: '请先在设置中完成 Pro 模型配置。',
+        needOfficialLogin: '请先在设置中登录苏黄账号。',
         finishOne: '停止时，已进入提交阶段的一份会先收尾。',
         dataUse: '启动后将自动读取答题卡、评分并点击一次智学网提交。',
         count: '已评',
@@ -89,6 +94,8 @@ window.__ModuleLoader__.load({
         hide: '收起答题卡',
         image: '当前答题卡',
         reviewResumeHint: '在智学网手动给分翻页后，点上方「启动阅卷」继续。',
+        copySummaryCmd: '生成本题阅卷小结 (/阅卷小结)',
+        summaryCopied: '已复制「/阅卷小结」指令，粘贴到左侧会话发送即可生成讲评小结。',
         blockedPaper: '疑似已提交答卷',
         releaseThis: '允许重评此卷',
         claimsTitle: '防重记录',
@@ -98,15 +105,6 @@ window.__ModuleLoader__.load({
         claimUnconfirmed: '未确认',
         releaseClaim: '允许重评',
         releaseWarn: '请先在智学网确认该卷未提交后再解除，避免重复提交。',
-        detailsTitle: '运行详情与说明',
-        bridgeLabel: 'Chrome 本机桥',
-        bridgeListening: '监听中 (127.0.0.1:17647)',
-        bridgeStopped: '未监听',
-        thresholdLabel: '复核阈值',
-        followSpecThreshold: '遵循细则设定',
-        previewPolicyLabel: '复核留图',
-        enabledLabel: '开启',
-        disabledLabel: '关闭',
         idle: '等待启动',
         capture: '读取答题卡',
         grading: 'AI 判分中',
@@ -118,35 +116,49 @@ window.__ModuleLoader__.load({
         review: '待人工复核',
         error: '已暂停',
         requestError: '本机阅卷操作失败。',
-        settingsTitle: '苏黄共阅 Lite',
-        settingsDesc: '配置默认模型通道、复核阈值、Chrome 扩展接入与本地防重记录。',
         settingsConsoleUnavailable: '无法打开阅卷面板，请从左侧边栏进入。',
-        settingsEnvTitle: '运行环境',
-        settingsModelTitle: '模型连接与同步',
-        settingsModelHint: '默认与 DeepSeek Harness 保持一致（优先使用当前会话模型，其次 Harness 默认模型）。',
-        settingsProvider: '通道 Provider',
-        settingsModelId: '当前模型',
-        settingsReasoning: '推理强度',
-        settingsSource: '模型来源',
-        settingsReviewTitle: '阅卷与复核策略',
-        settingsReviewHint: '设置默认把握度复核阈值与复核暂停时的答题卡预览策略。',
-        settingsThresholdMode: '把握度复核阈值',
-        settingsThresholdSpec: '遵循细则设定（默认）',
-        settingsThresholdCustom: '自定义覆盖阈值',
-        settingsThresholdValue: '覆盖阈值',
-        settingsKeepPreview: '复核暂停时在内存中保留当前答题卡预览（不落盘）',
-        settingsSave: '保存阅卷设置',
-        settingsSaved: '阅卷设置已保存。',
-        settingsActiveHint: '阅卷进行中，停止后可修改设置或管理记录。',
-        settingsChromeTitle: 'Chrome 扩展安装与连接',
-        settingsChromeGuide: '在 Chrome 打开 chrome://extensions，开启开发者模式，加载本插件目录下的 chrome/ 文件夹；再打开智学网阅卷页点击扩展图标即可一键连接（无需配对码）。',
-        settingsClaimsTitle: '本地防重记录管理',
-        settingsClaimsHint: '查看最近写入本地 SQLite 的提交记录；仅在确认智学网页面未提交时手动允许重评。',
+        settingsActiveHint: '阅卷进行中，请先停止阅卷再更改账号或 Pro 配置。',
+        accountDefaultName: '苏黄阅卷用户',
+        accountGuestTitle: '未登录账号',
+        accountGuestSub: '使用苏黄共阅官网账号登录，查询余额和 Pro 资格。',
+        accountMoreInfo: '更多账号信息 ↗',
+        accountUsername: '用户名',
+        accountPassword: '密码',
+        accountLoginBtn: '登录',
+        accountRegister: '注册账号 ↗',
+        accountLogoutBtn: '退出',
+        balanceLabel: '充值余额',
+        balanceMore: '更多',
+        balanceQueryUsage: '刷新余额与 Pro',
+        balanceRecharge: '充值',
+        proCardTitle: 'Suhuang Pro（自定义模型）',
+        proCardLockedSub: '在官网开通 Suhuang Pro 后，用同一账号登录即可切换 DeepSeek Harness 模型或自定义 API。',
+        proCardUnlockedSub: '账号已具备 Pro 资格，可随时开启或关闭自定义模型模式。',
+        proActiveSub: '已开启。下方可选择使用 DeepSeek Harness 模型或自定义 API 接入。',
+        proLockedLink: '官网开通 ↗',
+        proSwitchAria: '开启或关闭 Pro 模式',
+        proModeSourceLabel: '模型通道',
+        proModeHarnessOption: 'DeepSeek Harness 模型',
+        proModeApiOption: '自定义 API Key',
+        customBaseUrlLabel: 'Base URL',
+        customModelLabel: 'Model ID',
+        customApiKeyLabel: 'API Key',
+        customApiKeySavedPlaceholder: '已配置密钥（留空保持不变，输入新密钥可覆盖）',
+        customApiSaveBtn: '保存配置',
+        customApiSavedHint: '自定义 API 配置已保存',
+        proUnlockedBadge: 'Pro',
+        docsLink: '使用说明 ↗',
+        specGuideLink: '细则样例 ↗',
+        extensionGuideLink: '连接指引 ↗',
+        supportLink: '问题反馈 ↗',
+        accountLoginWebsite: '前往官网登录 ↗',
+        helpCardTitle: '使用帮助与文档',
+        helpCardSub: '查看安装步骤、评分细则样例、常见问题与联系支持。',
       },
       en: {
-        title: 'Suhuang Lite',
+        title: 'Suhuang',
         subtitle: 'Auto-grade Zhixue answer cards from your marking rules',
-        tabHint: 'Open the Suhuang Lite grading console in the right sidebar alongside your session.',
+        tabHint: 'Open the Suhuang grading console in the right sidebar alongside your session.',
         rightPanelHint: 'No active session is open, so the console opened in the main view. Open a session first to dock it in the right sidebar.',
         openInRightPanel: 'Dock to right sidebar',
         openConsole: 'Open grading console',
@@ -176,12 +188,16 @@ window.__ModuleLoader__.load({
         scoreUnit: 'pt',
         stepUnit: 'step',
         model: 'Model connection',
-        api: 'API key',
+        officialChannel: 'Suhuang Official',
+        officialPaygTag: 'Pay-as-you-go',
+        officialBalancePrefix: 'Balance',
+        officialNeedLogin: 'Sign in and top up in Settings first',
+        api: 'Custom API',
         harness: 'Harness model',
         apiFull: 'Use a DeepSeek API key',
         harnessFull: 'Use DeepSeek Harness model (default)',
         harnessFollowing: 'Synced with DeepSeek Harness active/default model',
-        harnessNoModel: 'No usable model route in Harness. Configure a default model in Harness or switch to API key.',
+        harnessNoModel: 'No usable model route in Harness. Configure a default model in Harness or switch to Custom API.',
         harnessOut: 'Sign in to DeepSeek in Harness first.',
         sourceSession: 'Active session model',
         sourceDefault: 'Harness default model',
@@ -190,18 +206,19 @@ window.__ModuleLoader__.load({
         accountFiles: 'Harness mode uses your active session or default Harness model; answer images stay scoped to this run.',
         key: 'DeepSeek API key',
         save: 'Save',
-        remove: 'Remove',
+        remove: 'Remove key',
         changeKey: 'Change key',
         cancel: 'Cancel',
         keySet: 'API key ready',
-        keyMissing: 'No DeepSeek API key configured',
+        keyMissing: 'No API key configured in Settings',
         start: 'Start grading',
         stop: 'Stop grading',
         stoppingBtn: 'Stopping…',
         needTab: 'Connect one Zhixue grading tab first.',
         needPageReady: 'Open a question grading screen in the connected Zhixue tab first.',
         needSpec: 'Select the marking rules (.md) for the current question.',
-        needModel: 'Finish configuring the model connection first.',
+        needModel: 'Finish configuring your Pro model in Settings first.',
+        needOfficialLogin: 'Sign in to your Suhuang account in Settings first.',
         finishOne: 'A submission already in progress may finish before stopping.',
         dataUse: 'Starting captures answer images, scores with the selected model, and clicks Zhixue’s native submit once.',
         count: 'Graded',
@@ -215,6 +232,8 @@ window.__ModuleLoader__.load({
         hide: 'Hide answer card',
         image: 'Current answer card',
         reviewResumeHint: 'Score and advance this paper in Zhixue, then click Start grading above to continue.',
+        copySummaryCmd: 'Generate grading summary (/阅卷小结)',
+        summaryCopied: 'Copied /阅卷小结 command. Paste it into the chat session on the left to generate your summary.',
         blockedPaper: 'Previously claimed paper',
         releaseThis: 'Allow re-grade',
         claimsTitle: 'Deduplication log',
@@ -224,15 +243,6 @@ window.__ModuleLoader__.load({
         claimUnconfirmed: 'Unconfirmed',
         releaseClaim: 'Allow re-grade',
         releaseWarn: 'Confirm in Zhixue that this paper was not submitted before releasing.',
-        detailsTitle: 'Runtime details & notes',
-        bridgeLabel: 'Chrome local bridge',
-        bridgeListening: 'Listening (127.0.0.1:17647)',
-        bridgeStopped: 'Not listening',
-        thresholdLabel: 'Review threshold',
-        followSpecThreshold: 'Follow rules',
-        previewPolicyLabel: 'Flagged preview',
-        enabledLabel: 'Enabled',
-        disabledLabel: 'Disabled',
         idle: 'Ready',
         capture: 'Reading card',
         grading: 'AI scoring',
@@ -244,30 +254,44 @@ window.__ModuleLoader__.load({
         review: 'Review needed',
         error: 'Paused',
         requestError: 'The local grading operation failed.',
-        settingsTitle: 'Suhuang Lite',
-        settingsDesc: 'Configure default model routing, review thresholds, Chrome extension setup, and local deduplication records.',
         settingsConsoleUnavailable: 'Unable to open the grading console. Open it from the left sidebar.',
-        settingsEnvTitle: 'Environment',
-        settingsModelTitle: 'Model Connection & Sync',
-        settingsModelHint: 'Follows DeepSeek Harness by default (active session model first, otherwise Harness default model).',
-        settingsProvider: 'Provider',
-        settingsModelId: 'Active model',
-        settingsReasoning: 'Reasoning effort',
-        settingsSource: 'Source',
-        settingsReviewTitle: 'Grading & Review Policy',
-        settingsReviewHint: 'Configure optional confidence threshold override and in-memory flagged image retention.',
-        settingsThresholdMode: 'Confidence threshold',
-        settingsThresholdSpec: 'Follow rules (default)',
-        settingsThresholdCustom: 'Custom override',
-        settingsThresholdValue: 'Override threshold',
-        settingsKeepPreview: 'Keep flagged answer card preview in memory on review pause (never written to disk)',
-        settingsSave: 'Save grading settings',
-        settingsSaved: 'Grading settings saved.',
-        settingsActiveHint: 'Grading is running. Stop the run before changing settings or releasing claims.',
-        settingsChromeTitle: 'Chrome Extension Setup',
-        settingsChromeGuide: 'Open chrome://extensions in Chrome, enable Developer mode, and load the chrome/ directory. Then open a Zhixue grading tab and click the extension icon to connect.',
-        settingsClaimsTitle: 'Local Claim Deduplication',
-        settingsClaimsHint: 'Inspect the latest 20 local SQLite submission claims; release an entry only after verifying in Zhixue it was not submitted.',
+        settingsActiveHint: 'Grading is running. Stop the run before changing account or Pro settings.',
+        accountDefaultName: 'Suhuang User',
+        accountGuestTitle: 'Not signed in',
+        accountGuestSub: 'Sign in with your Suhuang account to check your balance and Pro status.',
+        accountMoreInfo: 'More account info ↗',
+        accountUsername: 'Username',
+        accountPassword: 'Password',
+        accountLoginBtn: 'Sign in',
+        accountRegister: 'Create account ↗',
+        accountLogoutBtn: 'Sign out',
+        balanceLabel: 'Balance',
+        balanceMore: 'More',
+        balanceQueryUsage: 'Refresh balance and Pro',
+        balanceRecharge: 'Top up',
+        proCardTitle: 'Suhuang Pro (Custom Models)',
+        proCardLockedSub: 'Buy Suhuang Pro on the website and sign in with the same account to use Harness models or your own API.',
+        proCardUnlockedSub: 'Your account has Pro access. Toggle on to use custom models.',
+        proActiveSub: 'Enabled. Choose between DeepSeek Harness models or a custom API endpoint below.',
+        proLockedLink: 'Upgrade on website ↗',
+        proSwitchAria: 'Toggle Pro mode',
+        proModeSourceLabel: 'Model source',
+        proModeHarnessOption: 'DeepSeek Harness',
+        proModeApiOption: 'Custom API Key',
+        customBaseUrlLabel: 'Base URL',
+        customModelLabel: 'Model ID',
+        customApiKeyLabel: 'API Key',
+        customApiKeySavedPlaceholder: 'API key saved (leave blank to keep, or enter new key)',
+        customApiSaveBtn: 'Save config',
+        customApiSavedHint: 'Custom API configuration saved',
+        proUnlockedBadge: 'Pro',
+        docsLink: 'User guide ↗',
+        specGuideLink: 'Spec examples ↗',
+        extensionGuideLink: 'Setup guide ↗',
+        supportLink: 'Support ↗',
+        accountLoginWebsite: 'Sign in on website ↗',
+        helpCardTitle: 'Help & documentation',
+        helpCardSub: 'Installation guide, marking spec examples, FAQ, and support.',
       },
     };
 
@@ -766,69 +790,166 @@ window.__ModuleLoader__.load({
       .sl-settings {
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 14px;
         width: 100%;
-        max-width: 720px;
+        max-width: 680px;
         color: var(--dsw-alias-label-primary, currentColor);
         font: var(--dsw-font-s-14, 14px/22px system-ui, sans-serif);
       }
-      .sl-settings__head {
+      .sl-dsh-card {
         display: flex;
-        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px 20px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: 16px;
+        background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, transparent));
+      }
+      .sl-dsh-card__row {
+        display: flex;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
       }
-      .sl-settings__title {
-        margin: 0;
-        font-size: 18px;
-        line-height: 26px;
+      .sl-dsh-card__divider {
+        height: 0.5px;
+        width: 100%;
+        background: var(--dsw-alias-border-l2, currentColor);
+      }
+      .sl-dsh-user {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .sl-dsh-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        background: var(--dsw-alias-bg-module-platform, transparent);
+        color: var(--dsw-alias-label-primary, currentColor);
+        font-size: 14px;
         font-weight: 600;
       }
-      .sl-settings__desc {
-        margin: 2px 0 0;
-        font-size: 13px;
-        line-height: 20px;
-        color: var(--dsw-alias-label-secondary, currentColor);
-      }
-      .sl-settings__group {
+      .sl-dsh-user__meta {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding-top: 14px;
-        border-top: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        gap: 1px;
+        min-width: 0;
       }
-      .sl-settings__group-title {
-        margin: 0;
+      .sl-dsh-name {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
         font-size: 14px;
         line-height: 20px;
         font-weight: 600;
       }
-      .sl-settings__group-hint {
-        margin: 0;
-        font-size: 13px;
-        line-height: 19px;
+      .sl-dsh-sub {
         color: var(--dsw-alias-label-secondary, currentColor);
+        font-size: 12px;
+        line-height: 17px;
       }
-      .sl-form-row {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .sl-form-label {
-        font-size: 13px;
-        font-weight: 500;
-      }
-      .sl-check-row {
-        display: flex;
+      .sl-dsh-link {
+        display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 4px;
+        color: var(--dsw-alias-label-primary, currentColor);
         font-size: 13px;
+        line-height: 20px;
+        text-decoration: none;
+      }
+      .sl-dsh-link:hover {
+        opacity: 0.8;
+      }
+      .sl-dsh-balance {
+        font-size: 18px;
+        line-height: 24px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .sl-dsh-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 32px;
+        padding: 0 14px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: 10px;
+        background: var(--dsw-alias-bg-layer-1, transparent);
+        color: var(--dsw-alias-label-primary, currentColor);
+        font: inherit;
+        font-size: 13px;
+        line-height: 20px;
+        text-decoration: none;
         cursor: pointer;
       }
-      .sl-range {
-        width: 100%;
-        accent-color: var(--dsw-alias-label-primary, currentColor);
+      .sl-dsh-pill--dark {
+        border-color: transparent;
+        background: var(--dsw-alias-label-primary, currentColor);
+        color: var(--dsw-alias-bg-base, inherit);
+        font-weight: 500;
+      }
+      .sl-dsh-pill:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .sl-switch {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        width: 38px;
+        height: 22px;
+        padding: 2px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: 999px;
+        background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.16));
+        color: var(--dsw-alias-label-primary, currentColor);
+        cursor: pointer;
+        transition: background-color 0.16s ease, border-color 0.16s ease;
+      }
+      .sl-switch[aria-checked="true"] {
+        border-color: transparent;
+        background: var(--dsw-alias-label-primary, currentColor);
+      }
+      .sl-switch__thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--dsw-alias-label-primary, currentColor);
+        transition: transform 0.16s ease, background-color 0.16s ease;
+      }
+      .sl-switch[aria-checked="true"] .sl-switch__thumb {
+        transform: translateX(16px);
+        background: var(--dsw-alias-bg-base, #fff);
+      }
+      .sl-switch:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .sl-field-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .sl-field-row {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+      }
+      .sl-field-label {
+        color: var(--dsw-alias-label-secondary, currentColor);
+        font-size: 12.5px;
+        line-height: 18px;
+        font-weight: 500;
       }
       @container (max-width: 440px) {
         .sl-grid {
@@ -909,12 +1030,46 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M13.5 8a5.5 5.5 0 1 1-1.3-3.55M13.5 2.5v2.75h-2.75', strokeLinecap: 'round', strokeLinejoin: 'round' }));
     }
 
+    const OFFICIAL_PORTAL_URL = 'https://suhuangscroll.com';
+
     function shortHash(hash) {
       return typeof hash === 'string' && hash.length > 12 ? `${hash.slice(0, 12)}…` : (hash || '');
     }
 
     function formatTime(timestamp) {
       return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : '';
+    }
+
+    async function copyText(text) {
+      if (typeof primitives.writeClipboard === 'function') {
+        const ok = await primitives.writeClipboard(text);
+        if (ok !== false) return;
+      }
+      if (globalThis.navigator?.clipboard?.writeText) {
+        await globalThis.navigator.clipboard.writeText(text);
+      }
+    }
+
+    function buildSummaryCommand({ status, activeSpec, t }) {
+      const specInfo = formatSpecMeta(activeSpec, t) || status?.specName || activeSpec?.specName || '当前题目';
+      const pace = status?.averageMs ? `${(status.averageMs / 1000).toFixed(1)}s/份` : '—';
+      const conf = status?.lastConfidence != null ? `${Math.round(Number(status.lastConfidence) * 100)}%` : '—';
+      const lines = [
+        `/阅卷小结 请根据以下本轮智学网自动阅卷统计，生成一份简明实用的《本题阅卷小结与讲评课要点》（包含：批改概况、学生常见失分点推断、课堂讲评建议）：`,
+        `- 题目细则：${specInfo}`,
+        `- 已评份数：${status?.completed ?? 0} 份（单张均耗：${pace}）`,
+        `- 最近得分：${status?.lastScore ?? '—'}（把握度：${conf}）`,
+      ];
+      if (status?.lastBlanks?.length > 0) {
+        lines.push(`- 最近分空：${status.lastBlanks.map(b => `${b.id}=${b.score}`).join('，')}`);
+      }
+      if (status?.lastReason) {
+        lines.push(`- 判分依据/典型问题：${status.lastReason}`);
+      }
+      if (status?.reviewStop && status?.error) {
+        lines.push(`- 待人工复核记录：${status.error}`);
+      }
+      return lines.join('\n');
     }
 
     function sameSelection(left, right) {
@@ -1072,13 +1227,11 @@ window.__ModuleLoader__.load({
       const [offline, setOffline] = useState(false);
       const [spec, setSpec] = useState(null);
       const [setupOpen, setSetupOpen] = useState(false);
-      const [modeOverride, setModeOverride] = useState(null);
-      const [key, setKey] = useState('');
-      const [editingKey, setEditingKey] = useState(false);
       const [busy, setBusy] = useState(false);
       const [stopping, setStopping] = useState(false);
       const [error, setError] = useState('');
       const [preview, setPreview] = useState(null);
+      const [summaryCopied, setSummaryCopied] = useState(false);
       const [claimsOpen, setClaimsOpen] = useState(false);
       const [claims, setClaims] = useState(null);
       const revision = useRef(0);
@@ -1086,7 +1239,10 @@ window.__ModuleLoader__.load({
       const specInputRef = useRef(null);
       const autoPreviewKeyRef = useRef(null);
 
-      const mode = modeOverride ?? (status?.settings?.defaultMode === 'api' ? 'api' : 'harness');
+      const proUnlocked = Boolean(status?.account?.proUnlocked);
+      const mode = !proUnlocked
+        ? 'official'
+        : (status?.settings?.defaultMode === 'api' ? 'api' : 'harness');
 
       const fetchStatus = useCallback(async signal => {
         const value = await request('status', { harnessSelection: selectionRef.current }, signal);
@@ -1141,12 +1297,14 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         setPreview(null);
+        setSummaryCopied(false);
       }, [status?.completed]);
 
       useEffect(() => {
         if (status?.active) {
           autoPreviewKeyRef.current = null;
           setPreview(null);
+          setSummaryCopied(false);
           setClaimsOpen(false);
           setSetupOpen(false);
         }
@@ -1241,7 +1399,12 @@ window.__ModuleLoader__.load({
       const running = status?.active === true;
       const browserConnected = !offline && status?.readyTabs === 1;
       const tabAttached = !offline && Boolean(status?.connected);
-      const modelReady = mode === 'api' ? Boolean(status?.apiKeySet) : status?.accountStatus === 'ready';
+      const officialConnected = Boolean(status?.account?.connected);
+      const modelReady = mode === 'official'
+        ? officialConnected
+        : mode === 'api'
+          ? Boolean(status?.apiKeySet)
+          : status?.accountStatus === 'ready';
       const savedSpec = status?.savedSpec ?? null;
       const activeSpec = spec
         ? (savedSpec?.specName === spec.specName ? { ...savedSpec, ...spec } : spec)
@@ -1251,7 +1414,7 @@ window.__ModuleLoader__.load({
       const startHint = !browserConnected
         ? (tabAttached ? 'needPageReady' : 'needTab')
         : !modelReady
-          ? 'needModel'
+          ? (mode === 'official' ? 'needOfficialLogin' : 'needModel')
           : !hasSpec
             ? 'needSpec'
             : null;
@@ -1273,22 +1436,29 @@ window.__ModuleLoader__.load({
               ? t('tabWaitingReadyDetail')
               : t('connectHelp');
 
-      const conciseModelLabel = mode === 'api'
-        ? 'deepseek-flash'
-        : (harnessTarget?.model || t('harness'));
+      const customModelName = status?.customApi?.model || 'deepseek-flash';
+      const conciseModelLabel = mode === 'official'
+        ? t('officialChannel')
+        : mode === 'api'
+          ? customModelName
+          : (harnessTarget?.model || t('harness'));
 
       const modelRowStatus = offline ? 'idle' : modelReady ? 'ok' : 'warn';
-      const modelRowDetail = mode === 'api'
-        ? `deepseek-flash · ${status?.apiKeySet ? t('keySet') : t('keyMissing')}`
-        : harnessTarget?.available
-          ? (status?.accountStatus === 'signed-out' ? `${harnessTarget.model} · ${t('harnessOut')}` : harnessTarget.model)
-          : t('harnessNoModel');
+      const modelRowDetail = mode === 'official'
+        ? (officialConnected
+            ? `${t('officialChannel')} · ${t('officialBalancePrefix')} ¥${status?.account?.balance?.toFixed(2) ?? '—'}`
+            : t('officialNeedLogin'))
+        : mode === 'api'
+          ? `${customModelName} · ${status?.apiKeySet ? t('keySet') : t('keyMissing')}`
+          : harnessTarget?.available
+            ? (status?.accountStatus === 'signed-out' ? `${harnessTarget.model} · ${t('harnessOut')}` : harnessTarget.model)
+            : t('harnessNoModel');
 
       const specRowStatus = hasSpec ? 'ok' : 'idle';
       const specRowDetail = activeSpec ? activeSpec.specName : t('noSpecSelected');
       const specMetaLine = formatSpecMeta(activeSpec, t);
-      const showKeyInput = mode === 'api' && (!status?.apiKeySet || editingKey);
-      const showCollapsedSetup = startReady && !showKeyInput && (running || !setupOpen);
+      const portalUrl = status?.account?.portalUrl || OFFICIAL_PORTAL_URL;
+      const showCollapsedSetup = startReady && (running || !setupOpen);
 
       const isReviewPause = !offline && !error && status?.phase === 'error' && Boolean(status?.reviewStop);
       const isHardError = Boolean(offline || error || (status?.phase === 'error' && !status?.reviewStop));
@@ -1363,6 +1533,14 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'sl-ready-row__label' }, tabRowLabel),
                     h('span', { className: 'sl-ready-row__detail', title: tabRowDetail }, tabRowDetail),
                   ),
+                  !browserConnected && h('div', { className: 'sl-ready-row__action' },
+                    h('a', {
+                      className: 'sl-dsh-link',
+                      href: `${portalUrl}/docs#extension`,
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                    }, t('extensionGuideLink')),
+                  ),
                 ),
               ),
 
@@ -1374,66 +1552,7 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'sl-ready-row__detail', title: modelRowDetail }, modelRowDetail),
                   ),
                   h('div', { className: 'sl-ready-row__action' },
-                    h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('model') },
-                      h('button', {
-                        type: 'button',
-                        className: 'sl-segmented__option',
-                        'aria-pressed': mode === 'harness' ? 'true' : 'false',
-                        disabled: running || busy,
-                        onClick: () => setModeOverride('harness'),
-                      }, t('harness')),
-                      h('button', {
-                        type: 'button',
-                        className: 'sl-segmented__option',
-                        'aria-pressed': mode === 'api' ? 'true' : 'false',
-                        disabled: running || busy,
-                        onClick: () => setModeOverride('api'),
-                      }, t('api')),
-                    ),
-                  ),
-                ),
-                mode === 'api' && h('div', { className: 'sl-ready-row__extra' },
-                  showKeyInput ? h('div', { className: 'sl-inline sl-inline--grow' },
-                    h('input', {
-                      className: 'sl-input',
-                      type: 'password',
-                      placeholder: 'sk-…',
-                      'aria-label': t('key'),
-                      value: key,
-                      autoComplete: 'off',
-                      disabled: running || busy || offline,
-                      onChange: event => setKey(event.target.value),
-                    }),
-                    h(UiButton, {
-                      size: 'sm',
-                      variant: 'primary',
-                      disabled: running || busy || !key.trim() || offline,
-                      onClick: () => perform(async () => {
-                        setStatus(await request('save-key', { key, harnessSelection: selectionRef.current }));
-                        setKey('');
-                        setEditingKey(false);
-                      }),
-                    }, t('save')),
-                    status?.apiKeySet && h(UiButton, {
-                      size: 'sm',
-                      variant: 'ghost',
-                      disabled: running || busy,
-                      onClick: () => { setEditingKey(false); setKey(''); },
-                    }, t('cancel')),
-                  ) : h('div', { className: 'sl-inline' },
-                    h('span', { className: 'sl-note' }, t('keySet')),
-                    h(UiButton, {
-                      size: 'sm',
-                      variant: 'ghost',
-                      disabled: running || busy || offline,
-                      onClick: () => setEditingKey(true),
-                    }, t('changeKey')),
-                    h(UiButton, {
-                      size: 'sm',
-                      variant: 'ghost',
-                      disabled: running || busy || offline,
-                      onClick: () => perform(async () => setStatus(await request('clear-key', { harnessSelection: selectionRef.current }))),
-                    }, t('remove')),
+                    h('span', { className: 'sl-pill' }, proUnlocked ? (mode === 'api' ? t('api') : t('harness')) : t('officialPaygTag')),
                   ),
                 ),
               ),
@@ -1454,6 +1573,14 @@ window.__ModuleLoader__.load({
                       onClick: () => specInputRef.current?.click(),
                     }, t(hasSpec ? 'changeSpec' : 'chooseSpec')),
                   ),
+                ),
+                !hasSpec && h('div', { className: 'sl-ready-row__extra' },
+                  h('a', {
+                    className: 'sl-dsh-link',
+                    href: `${portalUrl}/docs#prepare`,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                  }, t('specGuideLink')),
                 ),
               ),
             ),
@@ -1536,8 +1663,8 @@ window.__ModuleLoader__.load({
             }, error || (offline ? t('offline') : status?.error)),
             isReviewPause && h('p', { className: 'sl-note' }, t('reviewResumeHint')),
             status?.previewAvailable && preview && h('img', { className: 'sl-preview', alt: t('image'), src: preview }),
-            status?.previewAvailable && h('div', { className: 'sl-inline' },
-              h(UiButton, {
+            (status?.previewAvailable || (!running && status?.completed > 0)) && h('div', { className: 'sl-inline' },
+              status?.previewAvailable && h(UiButton, {
                 size: 'sm',
                 variant: 'ghost',
                 disabled: busy,
@@ -1546,7 +1673,17 @@ window.__ModuleLoader__.load({
                   else void perform(async () => setPreview((await request('preview')).imageData));
                 },
               }, t(preview ? 'hide' : 'preview')),
+              !running && status?.completed > 0 && h(UiButton, {
+                size: 'sm',
+                variant: 'outline',
+                disabled: busy,
+                onClick: () => {
+                  const cmd = buildSummaryCommand({ status, activeSpec, t });
+                  void copyText(cmd).then(() => setSummaryCopied(true)).catch(() => {});
+                },
+              }, t('copySummaryCmd')),
             ),
+            summaryCopied && !running && h('p', { className: 'sl-note sl-note--success', role: 'status' }, t('summaryCopied')),
             !running && !offline && status?.blockedPaperKey && h('div', { className: 'sl-blocked' },
               h('div', { className: 'sl-inline sl-inline--between' },
                 h('div', { className: 'sl-inline' },
@@ -1587,11 +1724,33 @@ window.__ModuleLoader__.load({
               t,
             }),
           )),
+          h('footer', { className: 'sl-inline sl-inline--between' },
+            h('div', { className: 'sl-inline' },
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/docs`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('docsLink')),
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/docs#prepare`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('specGuideLink')),
+            ),
+            h('a', {
+              className: 'sl-dsh-link',
+              href: `${portalUrl}/support`,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            }, t('supportLink')),
+          ),
         ),
       );
     }
 
-    function SettingsSection({ t, onOpenConsole, close, sessionModelStore }) {
+    function SettingsSection({ t, sessionModelStore }) {
       const sessionModel = useSessionModel(sessionModelStore);
       const selectionRef = useRef(sessionModel);
       selectionRef.current = sessionModel;
@@ -1600,39 +1759,30 @@ window.__ModuleLoader__.load({
       const [offline, setOffline] = useState(false);
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState('');
-      const [savedNote, setSavedNote] = useState('');
-      const [key, setKey] = useState('');
-      const [claims, setClaims] = useState(null);
-      const [draft, setDraft] = useState({
-        defaultMode: 'harness',
-        useOverride: false,
-        confidenceValue: 0.9,
-        keepFlaggedPreview: true,
-      });
-      const dirty = useRef(false);
+      const [savedHint, setSavedHint] = useState(false);
+      const [baseUrlInput, setBaseUrlInput] = useState('https://api.deepseek.com');
+      const [modelIdInput, setModelIdInput] = useState('deepseek-flash');
+      const [apiKeyInput, setApiKeyInput] = useState('');
+      const [accountUsername, setAccountUsername] = useState('');
+      const [accountPassword, setAccountPassword] = useState('');
+      const customInitializedRef = useRef(false);
 
-      const syncDraft = useCallback(nextStatus => {
-        if (dirty.current || !nextStatus?.settings) return;
-        const s = nextStatus.settings;
-        setDraft({
-          defaultMode: s.defaultMode === 'api' ? 'api' : 'harness',
-          useOverride: s.confidenceOverride != null,
-          confidenceValue: s.confidenceOverride != null ? s.confidenceOverride : 0.9,
-          keepFlaggedPreview: s.keepFlaggedPreview !== false,
-        });
+      const syncCustomFields = useCallback(st => {
+        if (!st?.customApi) return;
+        if (!customInitializedRef.current) {
+          customInitializedRef.current = true;
+          setBaseUrlInput(st.customApi.baseUrl || 'https://api.deepseek.com');
+          setModelIdInput(st.customApi.model || 'deepseek-flash');
+        }
       }, []);
 
-      const refreshAll = useCallback(async () => {
+      const refreshStatus = useCallback(async () => {
         setBusy(true);
         setError('');
         try {
-          const [st, cl] = await Promise.all([
-            request('status', { harnessSelection: selectionRef.current }),
-            request('claims').catch(() => null),
-          ]);
+          const st = await request('status', { harnessSelection: selectionRef.current });
           setStatus(st);
-          if (cl?.claims) setClaims(cl.claims);
-          syncDraft(st);
+          syncCustomFields(st);
           setOffline(false);
         } catch (failure) {
           setOffline(true);
@@ -1640,26 +1790,51 @@ window.__ModuleLoader__.load({
         } finally {
           setBusy(false);
         }
-      }, [syncDraft, t]);
+      }, [t, syncCustomFields]);
 
       useEffect(() => {
-        void refreshAll();
-      }, [refreshAll]);
+        void refreshStatus();
+      }, [refreshStatus]);
+
+      useEffect(() => {
+        let timer;
+        const lifetime = new AbortController();
+        async function poll() {
+          try {
+            const st = await request(
+              'status',
+              { harnessSelection: selectionRef.current },
+              AbortSignal.any([lifetime.signal, AbortSignal.timeout(5_000)]),
+            );
+            if (!lifetime.signal.aborted) {
+              setStatus(st);
+              syncCustomFields(st);
+              setOffline(false);
+            }
+          } catch {
+            // Keep existing view during transient poll failure.
+          } finally {
+            if (!lifetime.signal.aborted) timer = setTimeout(poll, 2_000);
+          }
+        }
+        timer = setTimeout(poll, 2_000);
+        return () => { lifetime.abort(); clearTimeout(timer); };
+      }, [syncCustomFields]);
 
       useEffect(() => {
         request('status', { harnessSelection: sessionModel })
           .then(st => {
             setStatus(st);
-            syncDraft(st);
+            syncCustomFields(st);
             setOffline(false);
           })
           .catch(() => {});
-      }, [sessionModel, syncDraft]);
+      }, [sessionModel, syncCustomFields]);
 
       async function runOp(operation) {
         setBusy(true);
         setError('');
-        setSavedNote('');
+        setSavedHint(false);
         try {
           await operation();
           setOffline(false);
@@ -1671,272 +1846,304 @@ window.__ModuleLoader__.load({
       }
 
       const running = status?.active === true;
+      const account = status?.account ?? null;
+      const loggedIn = Boolean(account?.connected);
+      const isPro = Boolean(account?.isPro);
+      const proEnabled = Boolean(account?.proEnabled);
+      const proUnlocked = Boolean(account?.proUnlocked);
+      const proMode = status?.settings?.defaultMode === 'api' ? 'api' : 'harness';
       const harnessTarget = status?.harnessModel ?? null;
-      const browserConnected = !offline && status?.readyTabs === 1;
-      const tabAttached = !offline && Boolean(status?.connected);
+      const portalUrl = account?.portalUrl || OFFICIAL_PORTAL_URL;
+      const walletUrl = `${portalUrl}/account#balance`;
+      const displayName = loggedIn ? (account?.name || t('accountDefaultName')) : t('accountGuestTitle');
+      const displaySub = loggedIn ? (account?.syncError || portalUrl) : t('accountGuestSub');
+      const avatarChar = (displayName || 'S').trim().slice(0, 1).toUpperCase();
+      const balanceText = Number.isFinite(account?.balance) ? `¥${account.balance.toFixed(2)}` : '—';
 
       return h('div', { className: 'sl-settings', 'data-testid': 'suhuang-lite-settings' },
         h('style', null, css),
-        h('div', { className: 'sl-settings__head' },
-          h('div', null,
-            h('h1', { className: 'sl-settings__title' }, t('settingsTitle')),
-            h('p', { className: 'sl-settings__desc' }, t('settingsDesc')),
-          ),
-          h('div', { className: 'sl-inline' },
-            h(UiButton, {
-              size: 'sm',
-              variant: 'outline',
-              disabled: busy,
-              onClick: () => void refreshAll(),
-            }, t('refresh')),
-            h(UiButton, {
-              size: 'sm',
-              variant: 'primary',
-              onClick: () => {
-                const opened = onOpenConsole?.();
-                if (opened === false) setError(t('settingsConsoleUnavailable'));
-                else close?.();
-              },
-            }, t('openConsole')),
-          ),
-        ),
-
         running && h('p', { className: 'sl-note sl-note--error' }, t('settingsActiveHint')),
         error && h('p', { className: 'sl-note sl-note--error', role: 'alert' }, error),
-        savedNote && h('p', { className: 'sl-note sl-note--success', role: 'status' }, savedNote),
 
-        h('div', { className: 'sl-settings__group' },
-          h('h2', { className: 'sl-settings__group-title' }, t('settingsEnvTitle')),
-          h('div', { className: 'sl-grid' },
-            h('div', { className: 'sl-kv' },
-              h('span', { className: 'sl-kv__k' }, t('bridgeLabel')),
-              h('span', { className: 'sl-kv__v' }, status?.bridgeListening ? t('bridgeListening') : t('bridgeStopped')),
-            ),
-            h('div', { className: 'sl-kv' },
-              h('span', { className: 'sl-kv__k' }, t(browserConnected ? 'connected' : tabAttached ? 'tabConnectedWaiting' : 'disconnected')),
-              h('span', { className: 'sl-kv__v' },
-                status?.readyTabs > 1
-                  ? t('multiple')
-                  : t(browserConnected ? 'tabReadyDetail' : tabAttached ? 'tabWaitingReadyDetail' : 'disconnected')),
-            ),
-          ),
-        ),
-
-        h('div', { className: 'sl-settings__group' },
-          h('h2', { className: 'sl-settings__group-title' }, t('settingsModelTitle')),
-          h('p', { className: 'sl-settings__group-hint' }, t('settingsModelHint')),
-          h('div', { className: 'sl-form-row' },
-            h('span', { className: 'sl-form-label' }, t('model')),
-            h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('model') },
-              h('button', {
-                type: 'button',
-                className: 'sl-segmented__option',
-                'aria-pressed': draft.defaultMode === 'harness' ? 'true' : 'false',
-                disabled: running || busy,
-                onClick: () => {
-                  dirty.current = true;
-                  setSavedNote('');
-                  setDraft(prev => ({ ...prev, defaultMode: 'harness' }));
-                },
-              }, t('harnessFull')),
-              h('button', {
-                type: 'button',
-                className: 'sl-segmented__option',
-                'aria-pressed': draft.defaultMode === 'api' ? 'true' : 'false',
-                disabled: running || busy,
-                onClick: () => {
-                  dirty.current = true;
-                  setSavedNote('');
-                  setDraft(prev => ({ ...prev, defaultMode: 'api' }));
-                },
-              }, t('apiFull')),
-            ),
-          ),
-          h('div', { className: 'sl-surface' },
-            h('div', { className: 'sl-grid' },
-              h('div', { className: 'sl-kv' },
-                h('span', { className: 'sl-kv__k' }, t('settingsProvider')),
-                h('span', { className: 'sl-kv__v' }, harnessTarget?.providerName || harnessTarget?.provider || '—'),
-              ),
-              h('div', { className: 'sl-kv' },
-                h('span', { className: 'sl-kv__k' }, t('settingsModelId')),
-                h('span', { className: 'sl-kv__v' }, harnessTarget?.model || '—'),
-              ),
-              h('div', { className: 'sl-kv' },
-                h('span', { className: 'sl-kv__k' }, t('settingsSource')),
-                h('span', { className: 'sl-kv__v' }, sourceLabel(harnessTarget?.source, t)),
-              ),
-              h('div', { className: 'sl-kv' },
-                h('span', { className: 'sl-kv__k' }, t('settingsReasoning')),
-                h('span', { className: 'sl-kv__v' }, harnessTarget?.reasoningEffort || '—'),
+        h('section', { className: 'sl-dsh-card' },
+          h('div', { className: 'sl-dsh-card__row' },
+            h('div', { className: 'sl-dsh-user' },
+              h('span', { className: 'sl-dsh-avatar', 'aria-hidden': true }, avatarChar),
+              h('div', { className: 'sl-dsh-user__meta' },
+                h('div', { className: 'sl-dsh-name' },
+                  h('span', null, displayName),
+                  isPro && h('span', { className: 'sl-pill' }, t('proUnlockedBadge')),
+                ),
+                h('span', { className: 'sl-dsh-sub' }, displaySub),
               ),
             ),
-            h('p', { className: 'sl-note' }, t(
-              status?.accountStatus === 'ready'
-                ? 'harnessFollowing'
-                : status?.accountStatus === 'signed-out'
-                  ? 'harnessOut'
-                  : 'harnessNoModel',
-            )),
-          ),
-          h('div', { className: 'sl-form-row' },
-            h('label', { className: 'sl-form-label', htmlFor: 'sl-settings-api-key' }, t('key')),
-            h('div', { className: 'sl-inline sl-inline--grow' },
-              h('input', {
-                id: 'sl-settings-api-key',
-                className: 'sl-input',
-                type: 'password',
-                placeholder: status?.apiKeySet ? '••••••••••••' : 'sk-…',
-                value: key,
-                autoComplete: 'off',
-                disabled: running || busy || offline,
-                onChange: event => setKey(event.target.value),
-              }),
+            loggedIn ? h('div', { className: 'sl-inline' },
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/account`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('accountMoreInfo')),
               h(UiButton, {
-                size: 'sm',
-                variant: 'outline',
-                disabled: running || busy || !key.trim() || offline,
-                onClick: () => runOp(async () => {
-                  const next = await request('save-key', { key, harnessSelection: selectionRef.current });
-                  setStatus(next);
-                  setKey('');
-                  setSavedNote(t('keySet'));
-                }),
-              }, t('save')),
-              status?.apiKeySet && h(UiButton, {
                 size: 'sm',
                 variant: 'ghost',
                 disabled: running || busy || offline,
-                onClick: () => runOp(async () => {
-                  setStatus(await request('clear-key', { harnessSelection: selectionRef.current }));
+                onClick: () => void runOp(async () => {
+                  setStatus(await request('account-logout', { harnessSelection: selectionRef.current }));
                 }),
-              }, t('remove')),
-            ),
-            h('p', { className: 'sl-note' }, t(status?.apiKeySet ? 'keySet' : 'keyMissing')),
+              }, t('accountLogoutBtn')),
+            ) : h('a', {
+              className: 'sl-dsh-link',
+              href: `${portalUrl}/register`,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            }, t('accountRegister')),
           ),
-        ),
-
-        h('div', { className: 'sl-settings__group' },
-          h('h2', { className: 'sl-settings__group-title' }, t('settingsReviewTitle')),
-          h('p', { className: 'sl-settings__group-hint' }, t('settingsReviewHint')),
-          h('div', { className: 'sl-form-row' },
-            h('span', { className: 'sl-form-label' }, t('settingsThresholdMode')),
-            h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('settingsThresholdMode') },
-              h('button', {
-                type: 'button',
-                className: 'sl-segmented__option',
-                'aria-pressed': !draft.useOverride ? 'true' : 'false',
-                disabled: running || busy,
-                onClick: () => {
-                  dirty.current = true;
-                  setSavedNote('');
-                  setDraft(prev => ({ ...prev, useOverride: false }));
-                },
-              }, t('settingsThresholdSpec')),
-              h('button', {
-                type: 'button',
-                className: 'sl-segmented__option',
-                'aria-pressed': draft.useOverride ? 'true' : 'false',
-                disabled: running || busy,
-                onClick: () => {
-                  dirty.current = true;
-                  setSavedNote('');
-                  setDraft(prev => ({ ...prev, useOverride: true }));
-                },
-              }, t('settingsThresholdCustom')),
-            ),
-          ),
-          draft.useOverride && h('div', { className: 'sl-form-row' },
-            h('div', { className: 'sl-inline' },
-              h('label', { className: 'sl-form-label', htmlFor: 'sl-threshold-range' }, t('settingsThresholdValue')),
-              h('strong', { className: 'sl-note sl-code' }, Number(draft.confidenceValue).toFixed(2)),
-            ),
-            h('input', {
-              id: 'sl-threshold-range',
-              className: 'sl-range',
-              type: 'range',
-              min: '0.50',
-              max: '1.00',
-              step: '0.01',
-              value: draft.confidenceValue,
-              disabled: running || busy,
-              onChange: event => {
-                dirty.current = true;
-                setSavedNote('');
-                setDraft(prev => ({ ...prev, confidenceValue: Number(event.target.value) }));
-              },
-            }),
-          ),
-          h('label', { className: 'sl-check-row' },
-            h('input', {
-              type: 'checkbox',
-              checked: draft.keepFlaggedPreview,
-              disabled: running || busy,
-              onChange: event => {
-                dirty.current = true;
-                setSavedNote('');
-                setDraft(prev => ({ ...prev, keepFlaggedPreview: event.target.checked }));
-              },
-            }),
-            h('span', null, t('settingsKeepPreview')),
-          ),
-          h('div', null,
-            h(UiButton, {
-              size: 'sm',
-              variant: 'primary',
-              disabled: running || busy || offline,
-              onClick: () => runOp(async () => {
-                const payload = {
-                  defaultMode: draft.defaultMode,
-                  confidenceOverride: draft.useOverride ? Math.round(draft.confidenceValue * 100) / 100 : null,
-                  keepFlaggedPreview: draft.keepFlaggedPreview,
-                };
-                const next = await request('save-settings', {
-                  settings: payload,
+          !loggedIn && h('form', {
+            className: 'sl-inline',
+            onSubmit: event => {
+              event.preventDefault();
+              if (running || busy || offline || !accountUsername.trim() || !accountPassword) return;
+              const password = accountPassword;
+              setAccountPassword('');
+              void runOp(async () => {
+                setStatus(await request('account-login', {
+                  username: accountUsername,
+                  password,
                   harnessSelection: selectionRef.current,
-                });
-                dirty.current = false;
-                setStatus(next);
-                syncDraft(next);
-                setSavedNote(t('settingsSaved'));
-              }),
-            }, t('settingsSave')),
-          ),
-        ),
-
-        h('div', { className: 'sl-settings__group' },
-          h('h2', { className: 'sl-settings__group-title' }, t('settingsChromeTitle')),
-          h('p', { className: 'sl-note' }, t('settingsChromeGuide')),
-        ),
-
-        h('div', { className: 'sl-settings__group' },
-          h('h2', { className: 'sl-settings__group-title' }, t('settingsClaimsTitle')),
-          h('p', { className: 'sl-settings__group-hint' }, t('settingsClaimsHint')),
-          h('div', { className: 'sl-inline' },
-            h(UiButton, {
-              size: 'sm',
-              variant: 'outline',
-              disabled: busy || offline,
-              onClick: () => runOp(async () => {
-                const res = await request('claims');
-                setClaims(res.claims);
-              }),
-            }, t('loadClaims')),
-          ),
-          h(ClaimList, {
-            claims,
-            blockedPaperKey: status?.blockedPaperKey,
-            busy: busy || running || offline,
-            onRelease: paperKey => runOp(async () => {
-              const { claims: nextClaims, released: _released, ...nextStatus } = await request('release-claim', {
-                paperKey,
-                harnessSelection: selectionRef.current,
+                }));
               });
-              setStatus(nextStatus);
-              setClaims(nextClaims);
+            },
+          },
+            h('input', {
+              type: 'text',
+              autoComplete: 'username',
+              'aria-label': t('accountUsername'),
+              placeholder: t('accountUsername'),
+              value: accountUsername,
+              onChange: event => setAccountUsername(event.target.value),
+              disabled: running || busy || offline,
             }),
-            t,
-          }),
+            h('input', {
+              type: 'password',
+              autoComplete: 'current-password',
+              'aria-label': t('accountPassword'),
+              placeholder: t('accountPassword'),
+              value: accountPassword,
+              onChange: event => setAccountPassword(event.target.value),
+              disabled: running || busy || offline,
+            }),
+            h('button', {
+              type: 'submit', className: 'sl-dsh-pill sl-dsh-pill--dark',
+              disabled: running || busy || offline || !accountUsername.trim() || !accountPassword,
+            }, t('accountLoginBtn')),
+          ),
+        ),
+
+        h('section', { className: 'sl-dsh-card' },
+          h('div', { className: 'sl-dsh-card__row' },
+            h('span', { className: 'sl-dsh-name' }, t('balanceLabel')),
+            h('span', { className: 'sl-dsh-balance' }, balanceText),
+          ),
+          h('div', { className: 'sl-dsh-card__divider' }),
+          h('div', { className: 'sl-dsh-card__row' },
+            h('span', { className: 'sl-dsh-sub' }, t('balanceMore')),
+            h('div', { className: 'sl-inline' },
+              loggedIn ? h('button', {
+                type: 'button',
+                className: 'sl-dsh-pill',
+                disabled: busy || offline,
+                onClick: () => void runOp(async () => {
+                  setStatus(await request('account-refresh', { harnessSelection: selectionRef.current }));
+                }),
+              }, t('balanceQueryUsage')) : h('a', {
+                className: 'sl-dsh-pill',
+                href: `${portalUrl}/account`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('accountLoginWebsite')),
+              h('a', {
+                className: 'sl-dsh-pill sl-dsh-pill--dark',
+                href: walletUrl,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('balanceRecharge')),
+            ),
+          ),
+        ),
+
+        h('section', { className: 'sl-dsh-card' },
+          h('div', { className: 'sl-dsh-card__row' },
+            h('div', { className: 'sl-dsh-user__meta' },
+              h('span', { className: 'sl-dsh-name' }, t('proCardTitle')),
+              h('span', { className: 'sl-dsh-sub' }, t(proUnlocked ? 'proActiveSub' : isPro ? 'proCardUnlockedSub' : 'proCardLockedSub')),
+            ),
+            h('div', { className: 'sl-inline' },
+              !isPro && h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/account#pro`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('proLockedLink')),
+              h('button', {
+                type: 'button',
+                role: 'switch',
+                className: 'sl-switch',
+                'aria-label': t('proSwitchAria'),
+                'aria-checked': proUnlocked ? 'true' : 'false',
+                disabled: !isPro || running || busy || offline,
+                onClick: () => void runOp(async () => {
+                  setStatus(await request('toggle-pro', {
+                    enabled: !proEnabled,
+                    harnessSelection: selectionRef.current,
+                  }));
+                }),
+              }, h('span', { className: 'sl-switch__thumb' })),
+            ),
+          ),
+
+          proUnlocked && h(React.Fragment, null,
+            h('div', { className: 'sl-dsh-card__divider' }),
+            h('div', { className: 'sl-dsh-card__row' },
+              h('span', { className: 'sl-field-label' }, t('proModeSourceLabel')),
+              h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('proModeSourceLabel') },
+                h('button', {
+                  type: 'button',
+                  className: 'sl-segmented__option',
+                  'aria-pressed': proMode === 'harness' ? 'true' : 'false',
+                  disabled: running || busy || offline,
+                  onClick: () => void runOp(async () => {
+                    setStatus(await request('save-settings', {
+                      defaultMode: 'harness',
+                      harnessSelection: selectionRef.current,
+                    }));
+                  }),
+                }, t('proModeHarnessOption')),
+                h('button', {
+                  type: 'button',
+                  className: 'sl-segmented__option',
+                  'aria-pressed': proMode === 'api' ? 'true' : 'false',
+                  disabled: running || busy || offline,
+                  onClick: () => void runOp(async () => {
+                    setStatus(await request('save-settings', {
+                      defaultMode: 'api',
+                      harnessSelection: selectionRef.current,
+                    }));
+                  }),
+                }, t('proModeApiOption')),
+              ),
+            ),
+
+            proMode === 'harness' ? h('span', { className: 'sl-dsh-sub' },
+              `${t('harnessFollowing')}：${harnessTarget?.model || '—'}`) : h('div', { className: 'sl-field-stack' },
+              h('label', { className: 'sl-field-row' },
+                h('span', { className: 'sl-field-label' }, t('customBaseUrlLabel')),
+                h('input', {
+                  className: 'sl-input',
+                  type: 'url',
+                  placeholder: 'https://api.deepseek.com',
+                  value: baseUrlInput,
+                  autoComplete: 'off',
+                  disabled: running || busy || offline,
+                  onChange: event => {
+                    setBaseUrlInput(event.target.value);
+                    setSavedHint(false);
+                  },
+                }),
+              ),
+              h('label', { className: 'sl-field-row' },
+                h('span', { className: 'sl-field-label' }, t('customModelLabel')),
+                h('input', {
+                  className: 'sl-input',
+                  type: 'text',
+                  placeholder: 'deepseek-flash',
+                  value: modelIdInput,
+                  autoComplete: 'off',
+                  disabled: running || busy || offline,
+                  onChange: event => {
+                    setModelIdInput(event.target.value);
+                    setSavedHint(false);
+                  },
+                }),
+              ),
+              h('label', { className: 'sl-field-row' },
+                h('span', { className: 'sl-field-label' }, t('customApiKeyLabel')),
+                h('input', {
+                  className: 'sl-input',
+                  type: 'password',
+                  placeholder: status?.apiKeySet ? t('customApiKeySavedPlaceholder') : 'sk-…',
+                  value: apiKeyInput,
+                  autoComplete: 'off',
+                  disabled: running || busy || offline,
+                  onChange: event => {
+                    setApiKeyInput(event.target.value);
+                    setSavedHint(false);
+                  },
+                }),
+              ),
+              h('div', { className: 'sl-dsh-card__row' },
+                h('span', { className: 'sl-dsh-sub' }, savedHint ? t('customApiSavedHint') : (status?.apiKeySet ? t('keySet') : t('keyMissing'))),
+                h('div', { className: 'sl-inline' },
+                  status?.apiKeySet && h(UiButton, {
+                    size: 'sm',
+                    variant: 'ghost',
+                    disabled: running || busy || offline,
+                    onClick: () => void runOp(async () => {
+                      setStatus(await request('clear-key', { harnessSelection: selectionRef.current }));
+                      setApiKeyInput('');
+                    }),
+                  }, t('remove')),
+                  h('button', {
+                    type: 'button',
+                    className: 'sl-dsh-pill sl-dsh-pill--dark',
+                    disabled: running || busy || offline || !baseUrlInput.trim() || !modelIdInput.trim(),
+                    onClick: () => void runOp(async () => {
+                      const next = await request('save-custom-api', {
+                        baseUrl: baseUrlInput.trim(),
+                        model: modelIdInput.trim(),
+                        ...(apiKeyInput.trim() ? { key: apiKeyInput.trim() } : {}),
+                        harnessSelection: selectionRef.current,
+                      });
+                      setStatus(next);
+                      setBaseUrlInput(next.customApi?.baseUrl || baseUrlInput.trim());
+                      setModelIdInput(next.customApi?.model || modelIdInput.trim());
+                      setApiKeyInput('');
+                      setSavedHint(true);
+                    }),
+                  }, t('customApiSaveBtn')),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        h('section', { className: 'sl-dsh-card' },
+          h('div', { className: 'sl-dsh-card__row' },
+            h('div', { className: 'sl-dsh-user__meta' },
+              h('span', { className: 'sl-dsh-name' }, t('helpCardTitle')),
+              h('span', { className: 'sl-dsh-sub' }, t('helpCardSub')),
+            ),
+            h('div', { className: 'sl-inline' },
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/docs`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('docsLink')),
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/docs#prepare`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('specGuideLink')),
+              h('a', {
+                className: 'sl-dsh-link',
+                href: `${portalUrl}/support`,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('supportLink')),
+            ),
+          ),
         ),
       );
     }

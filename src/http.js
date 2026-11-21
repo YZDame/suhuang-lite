@@ -92,11 +92,11 @@ export function createUiHandler(handler) {
 
 export function createBridgeServer({ handler }) {
   const dispatch = jsonAction(handler, MAX_BRIDGE_REQUEST_BYTES);
-  return createServer({ requestTimeout: 15_000, headersTimeout: 5_000 }, (request, response) => {
-    if (request.url !== BRIDGE_PATH) return reply(response, 404, { error: '未找到 Chrome 桥接口。' });
+  return createServer({ requestTimeout: 15_000, headersTimeout: 5_000 }, async (request, response) => {
     if (!LOOPBACK.has(request.socket.remoteAddress) || request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
       return reply(response, 403, { error: 'Chrome 桥只接受本机连接。' });
     }
+    if (request.url !== BRIDGE_PATH) return reply(response, 404, { error: '未找到 Chrome 桥接口。' });
     const origin = request.headers.origin;
     if (origin && origin !== EXTENSION_ORIGIN) return reply(response, 403, { error: '只接受苏黄 Chrome 扩展来源。' });
     if (origin) response.setHeader('Access-Control-Allow-Origin', origin);

@@ -1,0 +1,14 @@
+services:
+  sandbox:
+    image: python:3.13-slim
+    command: ["python", "/sandbox/epay.py"]
+    read_only: true
+    user: "10001:10001"
+    ports:
+      - "127.0.0.1:3302:3302"
+    volumes:
+      - ./epay.py:/sandbox/epay.py:ro
+    environment:
+      EPAY_SANDBOX_KEY: "${EPAY_SANDBOX_KEY:?Generate a sandbox-only key}"
+    depends_on:
+      - new-api

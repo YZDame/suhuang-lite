@@ -177,7 +177,7 @@ test('registers all 4 DSH seats and uses IconListPenOutlineRegular for left side
 
   assert.ok(settings);
   assert.equal(settings.options.order, 120);
-  assert.equal(settings.options.label(), '苏黄共阅 Lite');
+  assert.equal(settings.options.label(), '苏黄共阅');
 
   assert.ok(main);
   assert.equal(ctx.rightTabDefinitions.length, 1);
@@ -269,4 +269,49 @@ test('zh and en locale dictionaries have identical keys and cover every t() call
     assert.ok(Object.hasOwn(zh, key), `Missing zh key: ${key}`);
     assert.ok(Object.hasOwn(en, key), `Missing en key: ${key}`);
   }
+});
+
+function collectLinks(node, out = []) {
+  if (!node || typeof node === 'boolean' || typeof node === 'string' || typeof node === 'number') return out;
+  if (Array.isArray(node)) {
+    for (const child of node) collectLinks(child, out);
+    return out;
+  }
+  if (typeof node.type === 'function') {
+    return collectLinks(node.type(node.props), out);
+  }
+  if (node.type === 'a' && node.props?.href) {
+    const label = (node.children || []).filter(c => typeof c === 'string').join('');
+    out.push({ href: node.props.href, label });
+  }
+  collectLinks(node.children, out);
+  return out;
+}
+
+test('console and settings link cleanly to suhuangscroll.com docs, support, and account flows', () => {
+  const ctx = loadClientPlugin();
+  const mainTree = ctx.findSlot('main', 'suhuang-lite').component({});
+  const consoleLinks = collectLinks(mainTree);
+  assert.deepEqual(
+    consoleLinks.map(item => item.href),
+    [
+      'https://suhuangscroll.com/docs#extension',
+      'https://suhuangscroll.com/docs#prepare',
+      'https://suhuangscroll.com/docs',
+      'https://suhuangscroll.com/docs#prepare',
+      'https://suhuangscroll.com/support',
+    ],
+  );
+
+  const settingsTree = ctx.findSlot('settings.section', 'suhuang-lite').component({});
+  const settingsLinks = collectLinks(settingsTree);
+  assert.deepEqual(settingsLinks, [
+    { href: 'https://suhuangscroll.com/register', label: '注册账号 ↗' },
+    { href: 'https://suhuangscroll.com/account', label: '前往官网登录 ↗' },
+    { href: 'https://suhuangscroll.com/account#balance', label: '充值' },
+    { href: 'https://suhuangscroll.com/account#pro', label: '官网开通 ↗' },
+    { href: 'https://suhuangscroll.com/docs', label: '使用说明 ↗' },
+    { href: 'https://suhuangscroll.com/docs#prepare', label: '细则样例 ↗' },
+    { href: 'https://suhuangscroll.com/support', label: '问题反馈 ↗' },
+  ]);
 });

@@ -2,7 +2,15 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BRIDGE_PORT, UI_PATH, createBridgeServer, createUiHandler } from './src/http.js';
 import { openLocalState } from './src/local-state.js';
-import { clearApiKey, describeModels, prepareGrader, saveApiKey } from './src/model.js';
+import { createOfficialSession } from './src/official-session.js';
+import {
+  OFFICIAL_API_BASE,
+  OFFICIAL_PORTAL_URL,
+  clearApiKey,
+  describeModels,
+  prepareGrader,
+  saveApiKey,
+} from './src/model.js';
 import { PAPER_KEY, RequestError, RunController } from './src/run.js';
 import { parseSpec } from './src/spec.js';
 
@@ -39,6 +47,7 @@ function summarizeSpec(spec, specName) {
 
 export function createRuntime({ directory, credentials, account = () => undefined, fetchImpl, retryDelayMs }) {
   const state = openLocalState(directory);
+  const session = createOfficialSession({ credentials, fetchImpl, state });
   const controller = new RunController(state);
   const bridge = createBridgeServer({ handler: body => controller.handleBridge(body) });
   let listenerError = null;
@@ -46,7 +55,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
   let startVersion = 0;
   bridge.on('error', error => {
     listenerError = error.code === 'EADDRINUSE'
-      ? 'Chrome 桥端口 17647 已被占用。请只在一个本机 Harness 实例启用苏黄共阅 Lite。'
+      ? 'Chrome 桥端口 17647 已被占用。请只在一个本机 Harness 实例启用苏黄共阅。'
       : '无法监听 Chrome 桥端口。';
   });
 
@@ -61,14 +70,22 @@ export function createRuntime({ directory, credentials, account = () => undefine
   }
 
   async function status(selection) {
+    const models = await describeModels({ credentials, account: account(), selection });
+    const accountState = await session.view();
     return {
       ...controller.status(),
       bridgeListening: bridge.listening,
       bridgePort: BRIDGE_PORT,
       bridgeError: listenerError,
       settings: state.getSettings(),
+      customApi: state.getCustomApiConfig(),
       savedSpec: savedSpecSummary(),
-      ...await describeModels({ credentials, account: account(), selection }),
+      ...models,
+      account: {
+        ...accountState,
+        portalUrl: OFFICIAL_PORTAL_URL,
+        apiBase: OFFICIAL_API_BASE,
+      },
     };
   }
 
@@ -121,6 +138,40 @@ export function createRuntime({ directory, credentials, account = () => undefine
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
         await clearApiKey(credentials);
         return status(selection);
+      case 'account-login': {
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再切换账号。');
+        startVersion += 1;
+        await session.signIn(body.username, body.password);
+        return status(selection);
+      }
+      case 'account-refresh':
+        await session.refresh();
+        return status(selection);
+      case 'account-logout':
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再退出账号。');
+        startVersion += 1;
+        await session.signOut();
+        return status(selection);
+      case 'toggle-pro':
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再切换 Pro 模式。');
+        startVersion += 1;
+        await session.setProEnabled(body.enabled);
+        return status(selection);
+      case 'save-custom-api': {
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改自定义 API 设置。');
+        try {
+          state.saveCustomApiConfig({
+            ...(body.baseUrl !== undefined ? { baseUrl: body.baseUrl } : {}),
+            ...(body.model !== undefined ? { model: body.model } : {}),
+          });
+        } catch (error) {
+          throw new RequestError(422, error.message);
+        }
+        if (typeof body.key === 'string' && body.key.trim()) {
+          await saveApiKey(credentials, body.key);
+        }
+        return status(selection);
+      }
       case 'start': {
         if (!bridge.listening) throw new RequestError(503, listenerError ?? 'Chrome 桥尚未启动。');
         if (controller.status().active) throw new RequestError(409, '已有一轮阅卷正在运行。');
@@ -132,11 +183,13 @@ export function createRuntime({ directory, credentials, account = () => undefine
         state.saveLastSpec({ specName: specInput.specName, specText: specInput.specText });
         const settings = state.getSettings();
         const mode = body.mode ?? settings.defaultMode ?? 'harness';
+        await session.authorize(mode);
         const grade = await prepareGrader({
           credentials,
           account: account(),
           mode,
           selection,
+          customApi: state.getCustomApiConfig(),
           fetchImpl,
           retryDelayMs,
         });

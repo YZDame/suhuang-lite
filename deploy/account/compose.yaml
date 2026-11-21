@@ -1,0 +1,38 @@
+services:
+  new-api:
+    image: calciumion/new-api:v1.0.0-rc.51
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ACCOUNT_PORT:-3301}:3000"
+    environment:
+      SQL_DSN: "postgresql://suhuang:${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD}@postgres:5432/suhuang?sslmode=disable"
+      CRYPTO_SECRET: "${ACCOUNT_CRYPTO_SECRET:?Set ACCOUNT_CRYPTO_SECRET}"
+      SESSION_SECRET: "${ACCOUNT_SESSION_SECRET:?Set ACCOUNT_SESSION_SECRET}"
+      SESSION_COOKIE_SECURE: "${ACCOUNT_COOKIE_SECURE:-false}"
+      SESSION_COOKIE_TRUSTED_URL: "${ACCOUNT_PUBLIC_ORIGIN:-}"
+      TRUSTED_PROXIES: "${ACCOUNT_TRUSTED_PROXIES:-127.0.0.1,::1}"
+      DEFAULT_LANGUAGE: zh-CN
+    volumes:
+      - gateway-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: suhuang
+      POSTGRES_USER: suhuang
+      POSTGRES_PASSWORD: "${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD}"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suhuang -d suhuang"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  gateway-data:
+  postgres-data:

@@ -8,6 +8,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   confidenceOverride: null,
   keepFlaggedPreview: true,
 });
+const DEFAULT_CUSTOM_API = Object.freeze({
+  baseUrl: 'https://api.deepseek.com',
+  model: 'deepseek-flash',
+});
 
 function normalizeSettingsRow(rows) {
   const result = { ...DEFAULT_SETTINGS };
@@ -86,6 +90,67 @@ export function openLocalState(directory) {
     upsertSetting.run('lastSpec', JSON.stringify({ specName, specText }));
   }
 
+  function isProModeEnabled(accountId) {
+    return getSetting.get(`proMode:${accountId}`)?.value !== 'false';
+  }
+
+  function setProModeEnabled(accountId, enabled) {
+    upsertSetting.run(`proMode:${accountId}`, JSON.stringify(Boolean(enabled)));
+  }
+
+  function getCustomApiConfig() {
+    const row = getSetting.get('customApiConfig');
+    if (!row) return { ...DEFAULT_CUSTOM_API };
+    try {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return {
+          baseUrl: typeof parsed.baseUrl === 'string' && parsed.baseUrl.trim()
+            ? parsed.baseUrl.trim()
+            : DEFAULT_CUSTOM_API.baseUrl,
+          model: typeof parsed.model === 'string' && parsed.model.trim()
+            ? parsed.model.trim()
+            : DEFAULT_CUSTOM_API.model,
+        };
+      }
+    } catch {}
+    return { ...DEFAULT_CUSTOM_API };
+  }
+
+  function saveCustomApiConfig(patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new Error('自定义 API 设置无效。');
+    }
+    const current = getCustomApiConfig();
+    let baseUrl = current.baseUrl;
+    let model = current.model;
+    if (Object.hasOwn(patch, 'baseUrl')) {
+      const rawUrl = typeof patch.baseUrl === 'string' ? patch.baseUrl.trim() : '';
+      if (!rawUrl || rawUrl.length > 256) throw new Error('请输入有效的 Base URL。');
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl);
+      } catch {
+        throw new Error('Base URL 格式无效（示例：https://api.deepseek.com）。');
+      }
+      const isLocal = parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost';
+      if (parsedUrl.protocol !== 'https:' && !(parsedUrl.protocol === 'http:' && isLocal)) {
+        throw new Error('Base URL 需使用 https://（或本机 http://127.0.0.1）。');
+      }
+      baseUrl = rawUrl.replace(/\/+$/, '');
+    }
+    if (Object.hasOwn(patch, 'model')) {
+      const rawModel = typeof patch.model === 'string' ? patch.model.trim() : '';
+      if (!rawModel || rawModel.length > 128 || /[\u0000-\u001F\u007F]/.test(rawModel)) {
+        throw new Error('请输入有效的 Model ID。');
+      }
+      model = rawModel;
+    }
+    const next = { baseUrl, model };
+    upsertSetting.run('customApiConfig', JSON.stringify(next));
+    return next;
+  }
+
   function saveSettings(patch) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
       throw new Error('设置内容无效。');
@@ -138,6 +203,10 @@ export function openLocalState(directory) {
     saveSettings,
     getLastSpec,
     saveLastSpec,
+    isProModeEnabled,
+    setProModeEnabled,
+    getCustomApiConfig,
+    saveCustomApiConfig,
     close: () => db.close(),
   };
 }

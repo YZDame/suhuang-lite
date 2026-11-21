@@ -5,7 +5,20 @@ import { buildGradingPrompt, parseGradeDecision } from './spec.js';
 const API_MODEL = 'deepseek-flash';
 const ACCOUNT_PROVIDER = 'deepseek-account';
 const OFFICIAL_API = 'https://api.deepseek.com/chat/completions';
+const configuredAccountOrigin = new URL(process.env.SUHUANG_API_BASE || 'https://account.suhuangscroll.com');
+if (configuredAccountOrigin.username || configuredAccountOrigin.password
+    || !['https:', 'http:'].includes(configuredAccountOrigin.protocol)
+    || (configuredAccountOrigin.protocol === 'http:' && configuredAccountOrigin.hostname !== '127.0.0.1')
+    || configuredAccountOrigin.pathname !== '/' || configuredAccountOrigin.search || configuredAccountOrigin.hash) {
+  throw new Error('SUHUANG_API_BASE must be an HTTPS origin or a local HTTP test origin.');
+}
+export const OFFICIAL_API_BASE = configuredAccountOrigin.origin;
+export const OFFICIAL_PORTAL_URL = 'https://suhuangscroll.com';
+export const OFFICIAL_ENDPOINTS = Object.freeze({
+  chatCompletions: `${OFFICIAL_API_BASE}/v1/chat/completions`,
+});
 const CREDENTIAL = 'dsh-suhuang-lite/deepseek-api';
+const OFFICIAL_CREDENTIAL = 'dsh-suhuang-lite/official-account';
 const MAX_TOKENS = 4000;
 const EXPANDED_MAX_TOKENS = 8000;
 const RETRY_DELAY_MS = 1_000;
@@ -95,7 +108,10 @@ export function resolveHarnessTarget(account, selection) {
 }
 
 export async function describeModels({ credentials, account, selection }) {
-  const api = await credentials.describeRecord(CREDENTIAL);
+  const [api, official] = await Promise.all([
+    credentials.describeRecord(CREDENTIAL),
+    credentials.describeRecord(OFFICIAL_CREDENTIAL),
+  ]);
   const target = resolveHarnessTarget(account, selection);
   let accountStatus = 'unavailable';
   if (target?.available) {
@@ -109,7 +125,12 @@ export async function describeModels({ credentials, account, selection }) {
       // An unavailable account route leaves the standalone API option usable.
     }
   }
-  return { apiKeySet: api.configured, accountStatus, harnessModel: target };
+  return {
+    apiKeySet: api.configured,
+    officialTokenSet: official.configured,
+    accountStatus,
+    harnessModel: target,
+  };
 }
 
 export async function saveApiKey(credentials, value) {
@@ -122,6 +143,26 @@ export async function clearApiKey(credentials) {
   await credentials.deleteRecord(CREDENTIAL);
 }
 
+export function normalizeOfficialToken(value) {
+  const token = typeof value === 'string' ? value.trim() : '';
+  if (!/^sk-[A-Za-z0-9_-]{8,128}$/.test(token)) throw new RequestError(422, '请输入有效的苏黄官方账号凭证或 Token。');
+  return token;
+}
+
+export async function saveOfficialToken(credentials, token) {
+  await credentials.modifyRecord(OFFICIAL_CREDENTIAL, async () => ({ kind: 'grant', payload: { key: token } }));
+}
+
+export async function readOfficialToken(credentials) {
+  const record = await credentials.readRecord(OFFICIAL_CREDENTIAL);
+  const key = record?.kind === 'grant' ? record.payload?.key : undefined;
+  return typeof key === 'string' && key ? key : null;
+}
+
+export async function clearOfficialToken(credentials) {
+  await credentials.deleteRecord(OFFICIAL_CREDENTIAL);
+}
+
 function isTransientStatus(status) {
   return status === 429 || (status >= 500 && status < 600);
 }
@@ -131,10 +172,29 @@ async function waitBeforeRetry(ms, signal) {
   if (ms > 0) await delay(ms, undefined, { signal });
 }
 
-async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retryDelayMs) {
-  const record = await credentials.readRecord(CREDENTIAL);
+export function resolveChatCompletionsUrl(baseUrl) {
+  const clean = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
+  if (!clean || clean === 'https://api.deepseek.com') return OFFICIAL_API;
+  if (clean.endsWith('/chat/completions')) return clean;
+  if (clean.endsWith('/v1')) return `${clean}/chat/completions`;
+  try {
+    const parsed = new URL(clean);
+    if (!parsed.pathname || parsed.pathname === '/') return `${clean}/v1/chat/completions`;
+    return `${clean}/chat/completions`;
+  } catch {
+    return OFFICIAL_API;
+  }
+}
+
+async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retryDelayMs, {
+  credentialKey = CREDENTIAL,
+  endpoint = OFFICIAL_API,
+  apiModel = API_MODEL,
+  missingMessage = '请先保存自己的 DeepSeek API Key。',
+} = {}) {
+  const record = await credentials.readRecord(credentialKey);
   const key = record?.kind === 'grant' ? record.payload?.key : undefined;
-  if (typeof key !== 'string' || !key) throw new RequestError(422, '请先保存自己的 DeepSeek API Key。');
+  if (typeof key !== 'string' || !key) throw new RequestError(422, missingMessage);
 
   let maxTokens = MAX_TOKENS;
   let transientRetries = 0;
@@ -144,13 +204,13 @@ async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retry
     signal.throwIfAborted();
     let result;
     try {
-      const response = await fetchImpl(OFFICIAL_API, {
+      const response = await fetchImpl(endpoint, {
         method: 'POST',
         redirect: 'error',
         signal,
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: API_MODEL,
+          model: apiModel,
           thinking: { type: 'disabled' },
           response_format: { type: 'json_object' },
           temperature: 0,
@@ -298,11 +358,17 @@ export async function prepareGrader({
   account,
   mode = 'harness',
   selection,
+  customApi,
   fetchImpl = fetch,
   retryDelayMs = RETRY_DELAY_MS,
 }) {
-  if (mode !== 'api' && mode !== 'harness') throw new RequestError(400, '请选择模型连接方式。');
+  if (mode !== 'api' && mode !== 'harness' && mode !== 'official') {
+    throw new RequestError(400, '请选择模型连接方式。');
+  }
   const models = await describeModels({ credentials, account, selection });
+  if (mode === 'official' && !models.officialTokenSet) {
+    throw new RequestError(422, '请先在设置中登录苏黄官方账号。');
+  }
   if (mode === 'api' && !models.apiKeySet) throw new RequestError(422, '请先保存自己的 DeepSeek API Key。');
   const target = models.harnessModel;
   if (mode === 'harness') {
@@ -317,6 +383,11 @@ export async function prepareGrader({
     }
   }
 
+  const customModel = typeof customApi?.model === 'string' && customApi.model.trim()
+    ? customApi.model.trim()
+    : API_MODEL;
+  const customEndpoint = resolveChatCompletionsUrl(customApi?.baseUrl);
+
   const activeModel = mode === 'harness'
     ? {
         mode: 'harness',
@@ -326,13 +397,22 @@ export async function prepareGrader({
         source: target.source,
         ...(target.reasoningEffort ? { reasoningEffort: target.reasoningEffort } : {}),
       }
-    : {
-        mode: 'api',
-        provider: 'deepseek-api',
-        providerName: 'DeepSeek API',
-        model: API_MODEL,
-        source: 'api-key',
-      };
+    : mode === 'official'
+      ? {
+          mode: 'official',
+          provider: 'suhuang-official',
+          providerName: 'Suhuang Official',
+          model: API_MODEL,
+          source: 'official',
+        }
+      : {
+          mode: 'api',
+          provider: 'deepseek-api',
+          providerName: 'Custom API',
+          model: customModel,
+          baseUrl: customApi?.baseUrl || 'https://api.deepseek.com',
+          source: 'api-key',
+        };
   const modelLabel = activeModel.model;
 
   const grade = async ({ spec, image, signal }) => {
@@ -342,7 +422,18 @@ export async function prepareGrader({
     try {
       text = mode === 'harness'
         ? await gradeWithAccount(account, prompt, image, deadline, target, retryDelayMs)
-        : await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs);
+        : mode === 'official'
+          ? await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs, {
+              credentialKey: OFFICIAL_CREDENTIAL,
+              endpoint: OFFICIAL_ENDPOINTS.chatCompletions,
+              apiModel: API_MODEL,
+              missingMessage: '请先在设置中登录苏黄官方账号。',
+            })
+          : await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs, {
+              credentialKey: CREDENTIAL,
+              endpoint: customEndpoint,
+              apiModel: customModel,
+            });
     } catch (error) {
       if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
       if (error instanceof RequestError || signal.aborted) throw error;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>苏黄 Lite</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.4 system-ui, sans-serif; width: 270px; margin: 16px; }
+  form { display: grid; gap: 8px; }
+  input, button { box-sizing: border-box; width: 100%; padding: 7px 9px; font: inherit; }
+  #disconnect { margin-top: 8px; }
+  p { margin: 10px 0 0; }
+</style>
+<form>
+  <label for="token">本机连接令牌</label>
+  <input id="token" type="password" required autocomplete="off" spellcheck="false" title="64 位小写十六进制字符">
+  <button type="submit">连接当前智学网标签页</button>
+</form>
+<button id="disconnect" type="button" hidden>断开连接</button>
+<p id="status" role="status"></p>
+<script src="popup.js"></script>
+</html>

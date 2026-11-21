@@ -1,0 +1,27 @@
+{
+  "name": "dsh-suhuang-lite",
+  "version": "0.1.0",
+  "description": "Local Zhixue grading with DeepSeek Flash in DeepSeek Harness",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "client.js", "src/", "locale/", "icon.svg", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-sidebar"]
+    }
+  },
+  "engines": { "node": ">=22.13.0", "dsh": ">=0.2.2-rc.5" },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check src/http.js && node --check src/local-state.js && node --check src/model.js && node --check src/run.js && node --check src/spec.js && node --check chrome/background.js && node --check chrome/bridge.js && node --check chrome/content.js && node --check chrome/executor.js && node --check chrome/popup.js && node --check chrome/zhixue.js",
+    "test": "node --test"
+  },
+  "dependencies": { "yaml": "^2.8.4" }
+}

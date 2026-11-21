@@ -1,0 +1,762 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import { BridgeError } from '../chrome/bridge.js';
+import { createExecutor } from '../chrome/executor.js';
+import { createRuntime } from '../index.js';
+import { BRIDGE_PATH, UI_PATH } from '../src/http.js';
+import { openLocalState } from '../src/local-state.js';
+import { prepareGrader, saveApiKey } from '../src/model.js';
+import { RunController, validateImage } from '../src/run.js';
+import { parseSpec } from '../src/spec.js';
+
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/axJQ2sAAAAASUVORK5CYII=';
+const specText = '---\nid: q1\nsubject: math\ntype: single\nmaxScore: 5\nanswer: 42\n---\n## 评分标准\n正确得满分。';
+const specName = 'sample.md';
+const key = 'synthetic-api-key';
+const executorId = 'fixture-tab-a';
+const otherExecutorId = 'fixture-tab-b';
+const paperKey = 'a'.repeat(64);
+const nextPaperKey = 'b'.repeat(64);
+const decisionText = '{"suggested_score":4,"confidence":0.99}';
+const extOrigin = `chrome-extension://${'a'.repeat(32)}`;
+const jsonHeaders = { 'Content-Type': 'application/json' };
+
+function fakeCredentials() {
+  const entries = new Map();
+  return {
+    describeRecord: async name => ({ configured: entries.has(name) }),
+    modifyRecord: async (name, change) => entries.set(name, await change(entries.get(name))),
+    readRecord: async name => entries.get(name),
+    deleteRecord: async name => entries.delete(name),
+  };
+}
+
+function apiResponse(text = decisionText) {
+  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: text } }] });
+}
+
+async function fixture(t, options = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'suhuang-lite-test-'));
+  const runtime = createRuntime({ directory, credentials: fakeCredentials(), fetchImpl: async () => apiResponse(), ...options });
+  t.after(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }); });
+  const listening = once(runtime.bridge, 'listening');
+  runtime.bridge.listen(0, '127.0.0.1');
+  await listening;
+  const bridgeUrl = `http://127.0.0.1:${runtime.bridge.address().port}${BRIDGE_PATH}`;
+
+  const ui = async (action, params) => runtime.ui(new Request(`http://dsh.local${UI_PATH}`, {
+    method: 'POST', headers: jsonHeaders, body: JSON.stringify({ action, ...params }),
+  }));
+  const { token } = await (await ui('pair')).json();
+  const bridge = async (action, params, headers) => fetch(bridgeUrl, {
+    method: 'POST',
+    headers: { ...jsonHeaders, Authorization: `Bearer ${token}`, Origin: extOrigin, ...headers },
+    body: JSON.stringify({ executorId, action, ...params }),
+  });
+  const poll = async (params) => (await bridge('poll', { ready: true, ...params })).json();
+  const status = async () => (await ui('status')).json();
+  const start = async (mode = 'api') => ui('start', { specText, specName, mode });
+  const waitForPhase = async phase => {
+    for (let i = 0; i < 30; i += 1) {
+      const value = await poll();
+      if (value.phase === phase) return value;
+      await delay(10);
+    }
+    assert.fail(`Expected phase ${phase}, got ${(await poll()).phase}`);
+  };
+
+  return { directory, runtime, token, ui, bridge, poll, status, start, waitForPhase };
+}
+
+async function startApi(f) {
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+  await f.poll();
+  const response = await f.start();
+  assert.equal(response.status, 200);
+  return (await f.poll()).runId;
+}
+
+async function giveCard(f, runId, actualPaperKey = paperKey) {
+  const response = await f.bridge('card', { runId, paperKey: actualPaperKey, questionId: '101', imageData: png });
+  assert.equal(response.status, 200);
+  return { accepted: (await response.json()).accepted, decision: (await f.waitForPhase('ready')).decision };
+}
+
+function claimParams(runId, decision) {
+  return { runId, decisionId: decision.id, paperKey: decision.paperKey };
+}
+
+test('API Key flow grades two cards, claims once, and counts only verified native next or end', async t => {
+  const requests = [];
+  const f = await fixture(t, { fetchImpl: async (url, options) => {
+    requests.push({ url, ...options, body: JSON.parse(options.body) });
+    return apiResponse();
+  } });
+  const { apiKeySet, accountStatus } = await f.status();
+  assert.equal(apiKeySet, false);
+  assert.equal(accountStatus, 'unavailable');
+  assert.equal((await f.start()).status, 422);
+  const runId = await startApi(f);
+  assert.equal((await f.poll({ executorId: otherExecutorId })).runId, null);
+  const first = await giveCard(f, runId);
+  assert.equal(first.decision.score, 4);
+  assert.equal(first.decision.paperKey, paperKey);
+  assert.equal((await (await f.ui('preview')).json()).imageData, png);
+  const params = claimParams(runId, first.decision);
+  assert.equal((await f.bridge('claim', { ...params, executorId: otherExecutorId })).status, 409);
+  assert.deepEqual(await (await f.bridge('claim', params)).json(), { claimed: true });
+  assert.equal((await f.bridge('claim', params)).status, 409);
+  assert.equal((await f.bridge('submitted', { ...params, nextPaperKey: paperKey })).status, 422);
+  assert.equal((await f.status()).completed, 0);
+  assert.equal((await f.bridge('submitted', { ...params, nextPaperKey })).status, 200);
+  assert.equal((await f.status()).completed, 1);
+  const second = await giveCard(f, runId, nextPaperKey);
+  const secondParams = claimParams(runId, second.decision);
+  assert.equal((await f.bridge('claim', secondParams)).status, 200);
+  assert.equal((await f.bridge('submitted', { ...secondParams, ended: true })).status, 200);
+  const final = await f.status();
+  assert.equal(final.phase, 'completed');
+  assert.equal(final.completed, 2);
+  assert.equal(final.lastScore, 4);
+  assert.equal(final.previewAvailable, false);
+  assert.equal(Object.hasOwn(final, 'token'), false);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, 'https://api.deepseek.com/chat/completions');
+  assert.equal(requests[0].headers.Authorization, `Bearer ${key}`);
+  assert.equal(requests[0].body.model, 'deepseek-flash');
+  assert.equal(requests[0].body.messages[0].content[1].image_url.url, png);
+});
+
+test('The Chrome executor and HTTP Host complete one synthetic paper together', async t => {
+  const f = await fixture(t);
+  let attachment;
+  let now = 1000;
+  let clicks = 0;
+  let current = {
+    origin: 'https://www.zhixue.com', paperKey, imageHash: 'c'.repeat(64),
+    routeKey: 'd'.repeat(64), assetKey: 'e'.repeat(64), index: '1', question: '101', questionId: '101',
+  };
+  const executor = createExecutor({
+    load: async () => structuredClone(attachment),
+    save: async value => { attachment = structuredClone(value); },
+    newId: () => executorId,
+    now: () => now,
+    request: async (binding, action, fields) => {
+      const reply = await f.bridge(action, { executorId: binding.executorId, ...fields });
+      if (!reply.ok) throw new BridgeError(reply.status);
+      return reply.json();
+    },
+    page: async (_binding, command, fields) => {
+      switch (command) {
+        case 'probe': return { ready: true, ended: false };
+        case 'capture': return { paper: { ...current, imageData: png } };
+        case 'prepare':
+          assert.equal(fields.decision.score, 4);
+          return { operationId: 'synthetic-click', paper: current };
+        case 'commit':
+          clicks += 1;
+          current = { ...current, paperKey: nextPaperKey, imageHash: 'f'.repeat(64), index: '2' };
+          return { clicked: fields.operationId };
+        case 'observe': return { paper: current };
+        default: assert.fail(`Unexpected page command ${command}`);
+      }
+    },
+  });
+  assert.equal((await executor.attach(4, f.token)).ok, true);
+  await executor.tick(4);
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+  assert.equal((await f.start()).status, 200);
+  await executor.tick(4);
+  await f.waitForPhase('ready');
+  await executor.tick(4);
+  assert.equal(clicks, 1);
+  assert.equal((await f.status()).completed, 0);
+  await executor.tick(4);
+  now += 800;
+  await executor.tick(4);
+  assert.equal(clicks, 1);
+  assert.equal((await f.status()).completed, 1);
+  assert.equal((await f.status()).phase, 'capture');
+});
+
+test('Harness account flow dispatches one image-capable prepared Flash call without an agent session', async t => {
+  const ref = { attachmentId: 'synthetic-image' };
+  const f = await fixture(t, { account: () => ({
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account' }],
+      async prepareCall(config, signal) {
+        assert.equal(config.provider, 'deepseek-account');
+        assert.equal(config.model, 'deepseek-flash');
+        assert.equal(config.reasoningEffort, 'off');
+        assert(signal instanceof AbortSignal);
+        return {
+          config,
+          inputModalities: ['text', 'image'],
+          async *stream(options) {
+            assert.equal(options.sessionId, undefined);
+            assert.equal(options.messages.length, 1);
+            assert.deepEqual(options.messages[0].content[1], { type: 'image', attachment: ref });
+            yield { type: 'block-end', index: 0, block: { type: 'text', text: decisionText } };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        };
+      },
+    },
+    attachments: { async saveImage(image) { assert.equal(image.mediaType, 'image/png'); return ref; } },
+    deepseekAccount: { getState: async () => ({ status: 'credential-stored' }) },
+  }), fetchImpl: async () => assert.fail('Account mode must not switch to the API key') });
+  await f.poll();
+  assert.equal((await f.status()).accountStatus, 'ready');
+  assert.equal((await f.start('harness')).status, 200);
+  const { runId } = await f.poll();
+  assert.equal((await giveCard(f, runId)).decision.score, 4);
+});
+
+test('Harness account rejects a text-only route before storing the answer image', async t => {
+  const f = await fixture(t, { account: () => ({
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account' }],
+      prepareCall: async () => ({ inputModalities: ['text'] }),
+    },
+    attachments: { saveImage: () => assert.fail('Text-only routes must not retain images') },
+    deepseekAccount: { getState: async () => ({ status: 'credential-stored' }) },
+  }) });
+  await f.poll();
+  assert.equal((await f.start('harness')).status, 200);
+  const { runId } = await f.poll();
+  await f.bridge('card', { runId, paperKey, imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  assert.match((await f.status()).error, /未提供图片输入/);
+});
+
+test('Stop during inference aborts the model and discards a late successful result', async t => {
+  let resolveModel;
+  let modelSignal;
+  let modelStarted;
+  const started = new Promise(resolve => { modelStarted = resolve; });
+  const f = await fixture(t, { fetchImpl: async (_url, options) => {
+    modelSignal = options.signal;
+    return new Promise(resolve => { resolveModel = resolve; modelStarted(); });
+  } });
+  const runId = await startApi(f);
+  assert.equal((await f.bridge('card', { runId, paperKey, imageData: png })).status, 200);
+  await started;
+  assert.equal((await (await f.ui('stop')).json()).phase, 'stopped');
+  assert.equal(modelSignal.aborted, true);
+  resolveModel(apiResponse());
+  await delay(5);
+  assert.equal((await f.poll()).phase, 'stopped');
+  assert.equal((await f.bridge('claim', { runId, paperKey, decisionId: 'old-decision' })).status, 409);
+});
+
+test('Stop allows an already authorized submission to settle and prevents another card', async t => {
+  const f = await fixture(t);
+  const runId = await startApi(f);
+  const { decision } = await giveCard(f, runId);
+  const params = claimParams(runId, decision);
+  assert.equal((await f.bridge('claim', params)).status, 200);
+  assert.equal((await (await f.ui('stop')).json()).phase, 'stopping');
+  assert.equal((await f.bridge('submitted', { ...params, nextPaperKey })).status, 200);
+  assert.equal((await f.status()).phase, 'stopped');
+  assert.equal((await f.status()).completed, 1);
+  assert.equal((await f.bridge('card', { runId, paperKey: nextPaperKey, imageData: png })).status, 409);
+});
+
+test('A lost or uncertain submission remains claimed across reopening local state', async t => {
+  const f = await fixture(t);
+  const runId = await startApi(f);
+  const { decision } = await giveCard(f, runId);
+  assert.equal((await f.bridge('claim', claimParams(runId, decision))).status, 200);
+  await f.bridge('fail', { runId, code: 'submit_unconfirmed' });
+  assert.equal((await f.status()).phase, 'error');
+  assert.equal((await f.status()).completed, 0);
+  await f.runtime.close();
+  const reopened = openLocalState(f.directory);
+  try {
+    assert.equal(reopened.token, f.token);
+    assert.equal(reopened.hasClaim(paperKey), true);
+    assert.equal(reopened.claim(paperKey, 'another-run'), false);
+  } finally {
+    reopened.close();
+  }
+});
+
+test('Chrome bridge requires the token and rejects web origins before dispatch', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.bridge('poll', {}, { Authorization: 'Bearer wrong' })).status, 401);
+  assert.equal((await f.bridge('poll', {}, { Origin: 'https://host.example' })).status, 403);
+  assert.equal((await f.status()).connected, false);
+  await f.poll();
+  assert.equal((await f.status()).connected, true);
+});
+
+test('Invalid images, failed score validation, and low confidence never create a claim', async t => {
+  let text = '{"suggested_score":6,"confidence":0.99}';
+  const f = await fixture(t, { fetchImpl: async () => apiResponse(text) });
+  let runId = await startApi(f);
+  const wrongImage = 'data:image/png;base64,dGVzdA==';
+  assert.equal((await f.bridge('card', { runId, paperKey, imageData: wrongImage })).status, 422);
+  assert.equal((await f.poll()).phase, 'error');
+  assert.equal((await f.start()).status, 200);
+  runId = (await f.poll()).runId;
+  await f.bridge('card', { runId, paperKey, imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  assert.equal((await f.bridge('claim', { runId, paperKey })).status, 409);
+  text = '{"suggested_score":3,"confidence":0.25}';
+  assert.equal((await f.start()).status, 200);
+  runId = (await f.poll()).runId;
+  await f.bridge('card', { runId, paperKey, imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  assert.match((await f.status()).error, /0\.25/);
+});
+
+test('An unacknowledged claim times out without permitting a retry', async () => {
+  let now = 1000;
+  const seen = new Set();
+  const controller = new RunController({ hasClaim: key => seen.has(key), claim: key => { seen.add(key); return true; } }, { now: () => now });
+  controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.start({ spec: {}, specName, grade: async () => ({ score: 4, blanks: [], confidence: 1 }) });
+  const { runId } = controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.handleBridge({ action: 'card', executorId, runId, paperKey, imageData: png });
+  await Promise.resolve();
+  const { decision } = controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.handleBridge({ action: 'claim', executorId, ...claimParams(runId, decision) });
+  now += 29_000;
+  assert.equal(controller.status().phase, 'error');
+  assert.equal(controller.status().blockedPaperKey, paperKey);
+  assert.equal(seen.has(paperKey), true);
+});
+
+test('RunController accepts opaque questionId up to 64 chars and rejects invalid ones', async () => {
+  const controller = new RunController({ hasClaim: () => false, claim: () => true, confirm: () => {} });
+  controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.start({ spec: {}, specName, grade: async () => ({ score: 4, blanks: [], confidence: 0.99, reason: 'ok' }) });
+  const { runId } = controller.handleBridge({ action: 'poll', executorId, ready: true });
+
+  for (const badId of ['', 'a'.repeat(65), 'id with space', 'bad/id', 12345]) {
+    assert.throws(
+      () => controller.handleBridge({ action: 'card', executorId, runId, paperKey, imageData: png, questionId: badId }),
+      err => err.status === 422,
+    );
+  }
+
+  const longTopicId = 'topic_2026-abcDEF_12345678901234567890123456789012345678901234';
+  assert.equal(longTopicId.length, 62);
+  const accepted = controller.handleBridge({
+    action: 'card', executorId, runId, paperKey, imageData: png, questionId: longTopicId,
+  });
+  assert.equal(accepted.accepted, true);
+  await Promise.resolve();
+  const { decision } = controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.handleBridge({ action: 'claim', executorId, ...claimParams(runId, decision) });
+  controller.handleBridge({ action: 'submitted', executorId, ...claimParams(runId, decision), nextPaperKey });
+
+  // Different questionId mid-run stops with card_changed
+  const changed = controller.handleBridge({
+    action: 'card', executorId, runId, paperKey: nextPaperKey, imageData: png, questionId: 'other-topic-id',
+  });
+  assert.equal(changed.accepted, false);
+  assert.equal(controller.status().phase, 'error');
+  assert.match(controller.status().error, /答卷已变化/);
+});
+
+test('RunController surfaces lastDecision, review error details, and gates preview retention via flaggedImageConfidenceThreshold', async () => {
+  const controller = new RunController({ hasClaim: () => false, claim: () => true, confirm: () => {} });
+  controller.handleBridge({ action: 'poll', executorId, ready: true });
+
+  // 1. Low confidence below flaggedImageConfidenceThreshold retains preview and populates status + error
+  controller.start({
+    spec: { reviewConfidenceThreshold: 0.9, flaggedImageConfidenceThreshold: 0.8, reviewReasonMarkers: ['涂改严重'] },
+    specName,
+    grade: async () => ({
+      score: 2.5,
+      blanks: [{ id: '1', score: 1 }, { id: '2', score: 1.5 }],
+      confidence: 0.65,
+      reason: '字迹偏淡，难以完全确认第二空。',
+    }),
+  });
+  let { runId } = controller.handleBridge({ action: 'poll', executorId, ready: true });
+  controller.handleBridge({ action: 'card', executorId, runId, paperKey, imageData: png });
+  await Promise.resolve();
+  let st = controller.status();
+  assert.equal(st.phase, 'error');
+  assert.equal(st.lastScore, 2.5);
+  assert.equal(st.lastConfidence, 0.65);
+  assert.equal(st.lastReason, '字迹偏淡，难以完全确认第二空。');
+  assert.deepEqual(st.lastBlanks, [{ id: '1', score: 1 }, { id: '2', score: 1.5 }]);
+  assert.match(st.error, /0\.65/);
+  assert.match(st.error, /0\.90/);
+  assert.match(st.error, /2\.5/);
+  assert.match(st.error, /字迹偏淡/);
+  assert.equal(st.previewAvailable, true);
+  assert.equal(controller.preview().imageData, png);
+
+  // 2. Starting next run clears retained preview; low confidence >= flaggedThreshold does NOT retain preview
+  controller.start({
+    spec: { reviewConfidenceThreshold: 0.9, flaggedImageConfidenceThreshold: 0.7, reviewReasonMarkers: ['涂改严重'] },
+    specName,
+    grade: async () => ({ score: 3, blanks: [], confidence: 0.82, reason: '边界情况' }),
+  });
+  assert.equal(controller.status().previewAvailable, false);
+  assert.equal(controller.preview().imageData, null);
+  ({ runId } = controller.handleBridge({ action: 'poll', executorId, ready: true }));
+  controller.handleBridge({ action: 'card', executorId, runId, paperKey, imageData: png });
+  await Promise.resolve();
+  st = controller.status();
+  assert.equal(st.phase, 'error');
+  assert.equal(st.lastScore, 3);
+  assert.equal(st.lastConfidence, 0.82);
+  assert.equal(st.previewAvailable, false);
+  assert.equal(controller.preview().imageData, null);
+
+  // 3. Review marker stop with high confidence retains preview and includes matched markers, score, confidence, reason
+  controller.start({
+    spec: { reviewConfidenceThreshold: 0.9, flaggedImageConfidenceThreshold: 0.5, reviewReasonMarkers: ['涂改严重', '识别不清'] },
+    specName,
+    grade: async () => ({ score: 4, blanks: [], confidence: 0.96, reason: '第二行涂改严重且局部识别不清。' }),
+  });
+  ({ runId } = controller.handleBridge({ action: 'poll', executorId, ready: true }));
+  controller.handleBridge({ action: 'card', executorId, runId, paperKey, imageData: png });
+  await Promise.resolve();
+  st = controller.status();
+  assert.equal(st.phase, 'error');
+  assert.equal(st.lastScore, 4);
+  assert.equal(st.lastConfidence, 0.96);
+  assert.equal(st.lastReason, '第二行涂改严重且局部识别不清。');
+  assert.match(st.error, /涂改严重、识别不清/);
+  assert.match(st.error, /4/);
+  assert.match(st.error, /0\.96/);
+  assert.match(st.error, /第二行涂改严重且局部识别不清/);
+  assert.equal(st.previewAvailable, true);
+  assert.equal(controller.preview().imageData, png);
+
+  // 4. dispose() clears retained preview
+  controller.dispose();
+  assert.equal(controller.status().previewAvailable, false);
+  assert.equal(controller.preview().imageData, null);
+});
+
+test('prepareGrader retries transient 5xx/429/network errors once, expands max_tokens on length, and never retries 401/402/403 or aborts', async () => {
+  const credentials = fakeCredentials();
+  await saveApiKey(credentials, key);
+  const spec = parseSpec(specText);
+  const image = validateImage(png);
+
+  // 1. Transient 503 then success
+  let calls = 0;
+  let grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 5,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return new Response('unavailable', { status: 503 });
+      return apiResponse('{"suggested_score":5,"confidence":0.95,"reason":"ok"}');
+    },
+  });
+  let result = await grader({ spec, image, signal: new AbortController().signal });
+  assert.equal(calls, 2);
+  assert.equal(result.score, 5);
+
+  // 2. Transient 429 then success
+  calls = 0;
+  grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 5,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return new Response('rate limit', { status: 429 });
+      return apiResponse();
+    },
+  });
+  result = await grader({ spec, image, signal: new AbortController().signal });
+  assert.equal(calls, 2);
+  assert.equal(result.score, 4);
+
+  // 3. Transient network error then success, and exhausting 1 retry fails
+  calls = 0;
+  grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 5,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) throw new TypeError('fetch failed');
+      return apiResponse();
+    },
+  });
+  result = await grader({ spec, image, signal: new AbortController().signal });
+  assert.equal(calls, 2);
+  assert.equal(result.score, 4);
+
+  calls = 0;
+  grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 5,
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response('still down', { status: 502 });
+    },
+  });
+  await assert.rejects(() => grader({ spec, image, signal: new AbortController().signal }), err => err.status === 502);
+  assert.equal(calls, 2);
+
+  // 4. Never retries 401, 402, 403
+  for (const status of [401, 402, 403]) {
+    calls = 0;
+    grader = await prepareGrader({
+      credentials,
+      mode: 'api',
+      retryDelayMs: 5,
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response('denied', { status });
+      },
+    });
+    await assert.rejects(() => grader({ spec, image, signal: new AbortController().signal }), err => err.status === 502);
+    assert.equal(calls, 1, `HTTP ${status} must not be retried`);
+  }
+
+  // 5. Never retries user abort during backoff
+  calls = 0;
+  const abort = new AbortController();
+  grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 500,
+    fetchImpl: async () => {
+      calls += 1;
+      setTimeout(() => abort.abort(new Error('user-stop')), 10);
+      return new Response('temporary', { status: 503 });
+    },
+  });
+  await assert.rejects(() => grader({ spec, image, signal: abort.signal }));
+  assert.equal(calls, 1);
+
+  // 6. finish_reason === 'length' expands max_tokens to 6000 once
+  const budgets = [];
+  grader = await prepareGrader({
+    credentials,
+    mode: 'api',
+    retryDelayMs: 5,
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      budgets.push(body.max_tokens);
+      if (budgets.length === 1) {
+        return Response.json({ choices: [{ finish_reason: 'length', message: { content: '{"suggested_score":4' } }] });
+      }
+      return apiResponse();
+    },
+  });
+  result = await grader({ spec, image, signal: new AbortController().signal });
+  assert.deepEqual(budgets, [2500, 6000]);
+  assert.equal(result.score, 4);
+
+  // 7. Harness account mode retries transient RATE_LIMIT & expands on length without re-saving image
+  let saveCalls = 0;
+  const accountBudgets = [];
+  const account = {
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account' }],
+      async prepareCall(config) {
+        accountBudgets.push(config.maxTokens);
+        const attempt = accountBudgets.length;
+        return {
+          config,
+          inputModalities: ['text', 'image'],
+          async *stream() {
+            if (attempt === 1) {
+              yield { type: 'finish', reason: { kind: 'error', failure: { code: 'RATE_LIMIT' } } };
+              return;
+            }
+            if (attempt === 2) {
+              yield { type: 'finish', reason: { kind: 'length' } };
+              return;
+            }
+            yield { type: 'block-end', index: 0, block: { type: 'text', text: decisionText } };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        };
+      },
+    },
+    attachments: {
+      async saveImage() {
+        saveCalls += 1;
+        return { attachmentId: 'img-1' };
+      },
+    },
+    deepseekAccount: { getState: async () => ({ status: 'credential-stored' }) },
+  };
+  grader = await prepareGrader({ credentials, account, mode: 'harness', retryDelayMs: 5 });
+  result = await grader({ spec, image, signal: new AbortController().signal });
+  assert.equal(result.score, 4);
+  assert.equal(saveCalls, 1);
+  assert.deepEqual(accountBudgets, [2500, 2500, 6000]);
+
+  // 8. Harness account mode expands length at most once and never retries ACCOUNT_QUOTA
+  let lengthCalls = 0;
+  const lengthAccount = {
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account' }],
+      async prepareCall(config) {
+        lengthCalls += 1;
+        return {
+          config,
+          inputModalities: ['text', 'image'],
+          async *stream() {
+            yield { type: 'finish', reason: { kind: 'length' } };
+          },
+        };
+      },
+    },
+    attachments: { async saveImage() { return { attachmentId: 'img-2' }; } },
+    deepseekAccount: { getState: async () => ({ status: 'credential-stored' }) },
+  };
+  grader = await prepareGrader({ credentials, account: lengthAccount, mode: 'harness', retryDelayMs: 5 });
+  await assert.rejects(() => grader({ spec, image, signal: new AbortController().signal }), err => err.status === 502);
+  assert.equal(lengthCalls, 2);
+
+  let quotaCalls = 0;
+  const quotaAccount = {
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account' }],
+      async prepareCall(config) {
+        quotaCalls += 1;
+        return {
+          config,
+          inputModalities: ['text', 'image'],
+          async *stream() {
+            yield { type: 'finish', reason: { kind: 'error', failure: { code: 'ACCOUNT_QUOTA' } } };
+          },
+        };
+      },
+    },
+    attachments: { async saveImage() { return { attachmentId: 'img-3' }; } },
+    deepseekAccount: { getState: async () => ({ status: 'credential-stored' }) },
+  };
+  grader = await prepareGrader({ credentials, account: quotaAccount, mode: 'harness', retryDelayMs: 5 });
+  await assert.rejects(() => grader({ spec, image, signal: new AbortController().signal }), err => err.status === 422);
+  assert.equal(quotaCalls, 1);
+});
+
+test('openLocalState lists recent claims newest-first and releases exact 64-hex claims', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'suhuang-lite-state-'));
+  t.after(async () => rm(directory, { recursive: true, force: true }));
+  const state = openLocalState(directory);
+  t.after(() => state.close());
+
+  const key1 = '1'.repeat(64);
+  const key2 = '2'.repeat(64);
+  const key3 = '3'.repeat(64);
+  assert.equal(state.claim(key1, 'run-1'), true);
+  state.confirm(key1);
+  await delay(5);
+  assert.equal(state.claim(key2, 'run-2'), true);
+  await delay(5);
+  assert.equal(state.claim(key3, 'run-3'), true);
+
+  const listed = state.listClaims(2);
+  assert.equal(listed.length, 2);
+  assert.equal(listed[0].paperKey, key3);
+  assert.equal(listed[0].runId, 'run-3');
+  assert.equal(listed[0].confirmedAt, null);
+  assert.equal(listed[1].paperKey, key2);
+
+  const all = state.listClaims(20);
+  assert.equal(all.length, 3);
+  assert.equal(all[2].paperKey, key1);
+  assert.equal(typeof all[2].confirmedAt, 'number');
+
+  assert.equal(state.releaseClaim('not-a-hex-key'), false);
+  assert.equal(state.releaseClaim('4'.repeat(64)), false);
+  assert.equal(state.releaseClaim(key2), true);
+  assert.equal(state.releaseClaim(key2), false);
+  assert.equal(state.hasClaim(key2), false);
+  assert.equal(state.claim(key2, 'run-4'), true);
+});
+
+test('UI claims and release-claim actions inspect claims, guard active runs, clear blockedPaperKey, and allow retry', async t => {
+  const halfFillSpec = `---
+id: q-half
+subject: math
+type: fill_blank
+score_step: 0.5
+maxScore: 2.5
+answer: |
+  1
+  2
+blanks:
+  - id: '12'
+    maxScore: 1
+  - id: '13'
+    maxScore: 1.5
+---`;
+  const halfDecision = JSON.stringify({
+    suggested_score: 2.5,
+    confidence: 0.97,
+    reason: '两空全对。',
+    blank_scores: [
+      { blank_id: '12', score: 1, max_score: 1 },
+      { blank_id: '13', score: 1.5, max_score: 1.5 },
+    ],
+  });
+  const f = await fixture(t, { retryDelayMs: 5, fetchImpl: async () => apiResponse(halfDecision) });
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+  await f.poll();
+  assert.equal((await f.ui('start', { specText: halfFillSpec, specName, mode: 'api' })).status, 200);
+  const { runId } = await f.poll();
+
+  const first = await giveCard(f, runId, paperKey);
+  assert.equal(first.decision.score, 2.5);
+  assert.deepEqual(first.decision.blanks, [{ id: '12', score: 1 }, { id: '13', score: 1.5 }]);
+
+  // Refuses release-claim while active
+  assert.equal((await f.ui('release-claim', { paperKey })).status, 409);
+
+  // Claim and simulate submit_unconfirmed -> blockedPaperKey is exposed
+  assert.equal((await f.bridge('claim', claimParams(runId, first.decision))).status, 200);
+  assert.equal((await f.bridge('fail', { runId, code: 'submit_unconfirmed' })).status, 200);
+  const blocked = await f.status();
+  assert.equal(blocked.phase, 'error');
+  assert.equal(blocked.blockedPaperKey, paperKey);
+
+  // Inspect claims via UI
+  const claimsRes = await (await f.ui('claims')).json();
+  assert.equal(claimsRes.claims.length, 1);
+  assert.equal(claimsRes.claims[0].paperKey, paperKey);
+  assert.equal(claimsRes.claims[0].confirmedAt, null);
+
+  // Rejects invalid paperKey on release-claim
+  assert.equal((await f.ui('release-claim', { paperKey: 'bad' })).status, 422);
+
+  // Releases claim, clears blockedPaperKey, and returns updated status + claims
+  const releaseRes = await f.ui('release-claim', { paperKey });
+  assert.equal(releaseRes.status, 200);
+  const released = await releaseRes.json();
+  assert.equal(released.released, true);
+  assert.equal(released.blockedPaperKey, null);
+  assert.deepEqual(released.claims, []);
+
+  // Can now start a new run and grade & submit the same paperKey cleanly
+  assert.equal((await f.ui('start', { specText: halfFillSpec, specName, mode: 'api' })).status, 200);
+  const secondRunId = (await f.poll()).runId;
+  const retry = await giveCard(f, secondRunId, paperKey);
+  const retryParams = claimParams(secondRunId, retry.decision);
+  assert.equal((await f.bridge('claim', retryParams)).status, 200);
+  assert.equal((await f.bridge('submitted', { ...retryParams, ended: true })).status, 200);
+  const done = await f.status();
+  assert.equal(done.phase, 'completed');
+  assert.equal(done.lastScore, 2.5);
+  assert.equal(done.lastConfidence, 0.97);
+  assert.equal(done.lastReason, '两空全对。');
+  assert.deepEqual(done.lastBlanks, [{ id: '12', score: 1 }, { id: '13', score: 1.5 }]);
+  assert.equal(done.blockedPaperKey, null);
+  assert.equal(done.previewAvailable, false);
+});

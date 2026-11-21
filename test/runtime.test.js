@@ -540,7 +540,7 @@ test('prepareGrader retries transient 5xx/429/network errors once, expands max_t
   await assert.rejects(() => grader({ spec, image, signal: abort.signal }));
   assert.equal(calls, 1);
 
-  // 6. finish_reason === 'length' expands max_tokens to 6000 once
+  // 6. finish_reason === 'length' expands max_tokens to 8000 once
   const budgets = [];
   grader = await prepareGrader({
     credentials,
@@ -556,7 +556,7 @@ test('prepareGrader retries transient 5xx/429/network errors once, expands max_t
     },
   });
   result = await grader({ spec, image, signal: new AbortController().signal });
-  assert.deepEqual(budgets, [2500, 6000]);
+  assert.deepEqual(budgets, [4000, 8000]);
   assert.equal(result.score, 4);
 
   // 7. Harness account mode retries transient RATE_LIMIT & expands on length without re-saving image
@@ -598,7 +598,7 @@ test('prepareGrader retries transient 5xx/429/network errors once, expands max_t
   result = await grader({ spec, image, signal: new AbortController().signal });
   assert.equal(result.score, 4);
   assert.equal(saveCalls, 1);
-  assert.deepEqual(accountBudgets, [2500, 2500, 6000]);
+  assert.deepEqual(accountBudgets, [4000, 4000, 8000]);
 
   // 8. Harness account mode expands length at most once and never retries ACCOUNT_QUOTA
   let lengthCalls = 0;
@@ -759,4 +759,120 @@ blanks:
   assert.deepEqual(done.lastBlanks, [{ id: '12', score: 1 }, { id: '13', score: 1.5 }]);
   assert.equal(done.blockedPaperKey, null);
   assert.equal(done.previewAvailable, false);
+});
+
+test('Default Harness mode follows agentDefaultModel and active session harnessSelection, reconciling reasoningEffort', async t => {
+  const seenCalls = [];
+  const f = await fixture(t, { account: () => ({
+    llm: {
+      listProviders: () => [
+        { id: 'magpie-responses', name: 'Magpie' },
+        { id: 'custom-vision', name: 'Custom Vision' },
+      ],
+      async prepareCall(config, _signal, configure) {
+        // Simulate real DSH LlmRuntime calling configure with modelInfo lacking reasoning support
+        const modelInfo = config.provider === 'custom-vision'
+          ? { id: config.model, inputModalities: ['text', 'image'], reasoning: undefined }
+          : { id: config.model, inputModalities: ['text', 'image'], reasoning: { defaultEffort: 'medium', efforts: [{ id: 'medium' }, { id: 'high' }] } };
+        const configured = configure ? configure({ ...config }, modelInfo) : config;
+        seenCalls.push({ raw: config, configured });
+        return {
+          config: configured,
+          inputModalities: modelInfo.inputModalities,
+          async *stream(options) {
+            assert.equal(options.provider, configured.provider);
+            assert.equal(options.model, configured.model);
+            yield { type: 'block-end', index: 0, block: { type: 'text', text: decisionText } };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        };
+      },
+    },
+    attachments: { async saveImage() { return { attachmentId: 'att-1' }; } },
+    getDefaultModel: () => ({ provider: 'magpie-responses', model: 'codex/gpt-6.2-sol', reasoningEffort: 'high' }),
+  }) });
+
+  await f.poll();
+  const initial = await f.status();
+  assert.equal(initial.settings.defaultMode, 'harness');
+  assert.equal(initial.settings.confidenceOverride, null);
+  assert.equal(initial.settings.keepFlaggedPreview, true);
+  assert.equal(initial.accountStatus, 'ready');
+  assert.equal(initial.harnessModel.provider, 'magpie-responses');
+  assert.equal(initial.harnessModel.model, 'codex/gpt-6.2-sol');
+  assert.equal(initial.harnessModel.source, 'default');
+
+  // 1. Start without explicit mode -> defaults to 'harness' and uses agentDefaultModel
+  assert.equal((await f.ui('start', { specText, specName })).status, 200);
+  let { runId } = await f.poll();
+  let st = await f.status();
+  assert.equal(st.activeModel.provider, 'magpie-responses');
+  assert.equal(st.activeModel.model, 'codex/gpt-6.2-sol');
+  const first = await giveCard(f, runId, paperKey);
+  assert.equal(first.decision.score, 4);
+  assert.equal(seenCalls[0].configured.reasoningEffort, 'high');
+  assert.equal((await f.bridge('claim', claimParams(runId, first.decision))).status, 200);
+  assert.equal((await f.bridge('submitted', { ...claimParams(runId, first.decision), ended: true })).status, 200);
+
+  // 2. Active session harnessSelection overrides agentDefaultModel & configure strips unsupported reasoningEffort
+  const sessionSel = { provider: 'custom-vision', model: 'vision-v2', reasoningEffort: 'high' };
+  const sessionStatus = await (await f.ui('status', { harnessSelection: sessionSel })).json();
+  assert.equal(sessionStatus.harnessModel.provider, 'custom-vision');
+  assert.equal(sessionStatus.harnessModel.model, 'vision-v2');
+  assert.equal(sessionStatus.harnessModel.source, 'session');
+
+  assert.equal((await f.ui('start', { specText, specName, harnessSelection: sessionSel })).status, 200);
+  ({ runId } = await f.poll());
+  const second = await giveCard(f, runId, nextPaperKey);
+  assert.equal(second.decision.score, 4);
+  assert.equal(seenCalls[1].raw.reasoningEffort, 'high');
+  assert.equal(Object.hasOwn(seenCalls[1].configured, 'reasoningEffort'), false);
+});
+
+test('save-settings persists across reopening SQLite, rejects invalid/active edits, and drives runtime threshold/preview', async t => {
+  let modelPayload = '{"suggested_score":4,"confidence":0.92,"reason":"基本完整"}';
+  const f = await fixture(t, { fetchImpl: async () => apiResponse(modelPayload) });
+  await f.poll();
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+
+  // Rejects invalid settings
+  assert.equal((await f.ui('save-settings', { settings: { defaultMode: 'bad' } })).status, 422);
+  assert.equal((await f.ui('save-settings', { settings: { confidenceOverride: 1.5 } })).status, 422);
+  assert.equal((await f.ui('save-settings', { settings: { keepFlaggedPreview: 'yes' } })).status, 422);
+
+  // Saves valid custom settings
+  const savedRes = await f.ui('save-settings', {
+    settings: { defaultMode: 'api', confidenceOverride: 0.95, keepFlaggedPreview: false },
+  });
+  assert.equal(savedRes.status, 200);
+  const savedStatus = await savedRes.json();
+  assert.deepEqual(savedStatus.settings, {
+    defaultMode: 'api',
+    confidenceOverride: 0.95,
+    keepFlaggedPreview: false,
+  });
+
+  // Start without explicit mode -> picks saved defaultMode ('api') and applies confidenceOverride (0.95 > 0.92) + keepFlaggedPreview: false
+  assert.equal((await f.ui('start', { specText, specName })).status, 200);
+  const { runId } = await f.poll();
+  assert.equal((await f.ui('save-settings', { settings: { defaultMode: 'harness' } })).status, 409);
+
+  await f.bridge('card', { runId, paperKey, imageData: png });
+  await f.waitForPhase('error');
+  const stopped = await f.status();
+  assert.match(stopped.error, /0\.92/);
+  assert.match(stopped.error, /0\.95/);
+  assert.equal(stopped.previewAvailable, false);
+
+  await f.runtime.close();
+  const reopened = openLocalState(f.directory);
+  try {
+    assert.deepEqual(reopened.getSettings(), {
+      defaultMode: 'api',
+      confidenceOverride: 0.95,
+      keepFlaggedPreview: false,
+    });
+  } finally {
+    reopened.close();
+  }
 });

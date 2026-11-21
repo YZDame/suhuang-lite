@@ -82,6 +82,7 @@ export class RunController {
       lastReason: run?.lastDecision?.reason ?? null,
       lastBlanks: run?.lastDecision ? run.lastDecision.blanks.map(blank => ({ ...blank })) : null,
       blockedPaperKey: run?.blockedPaperKey ?? null,
+      activeModel: run?.activeModel ?? null,
       error: run?.error ?? null,
       previewAvailable: Boolean(run?.imageData),
     };
@@ -96,7 +97,7 @@ export class RunController {
     return { imageData: this.run?.imageData ?? null };
   }
 
-  start({ spec, specName, grade }) {
+  start({ spec, specName, grade, confidenceOverride = null, keepFlaggedPreview = true, activeModel = null }) {
     const status = this.status();
     if (status.active) throw new RequestError(409, '已有一轮阅卷正在运行。');
     if (status.readyTabs !== 1) {
@@ -105,7 +106,18 @@ export class RunController {
         : '检测到多个阅卷标签页，请只连接一个标签页。');
     }
     const [executorId] = [...this.executors].find(([, executor]) => executor.ready);
-    this.run = { id: randomUUID(), executorId, spec, specName, grade, phase: 'capture', completed: 0 };
+    this.run = {
+      id: randomUUID(),
+      executorId,
+      spec,
+      specName,
+      grade,
+      confidenceOverride,
+      keepFlaggedPreview,
+      activeModel,
+      phase: 'capture',
+      completed: 0,
+    };
     return this.status();
   }
 
@@ -220,17 +232,18 @@ export class RunController {
         blanks,
         paperKey,
       };
-      const reviewThreshold = run.spec.reviewConfidenceThreshold ?? 0.9;
-      const flaggedThreshold = run.spec.flaggedImageConfidenceThreshold ?? 0.9;
+      const reviewThreshold = run.confidenceOverride ?? run.spec.reviewConfidenceThreshold ?? 0.9;
+      const flaggedThreshold = run.spec.flaggedImageConfidenceThreshold ?? reviewThreshold;
       const matchedMarkers = (run.spec.reviewReasonMarkers ?? []).filter(marker => reason.includes(marker));
       const lowConfidence = decision.confidence < reviewThreshold;
       const hasMarkers = matchedMarkers.length > 0;
       if (lowConfidence || hasMarkers) {
         run.lastDecision = summary;
-        const preserveImage = decision.confidence < flaggedThreshold || hasMarkers;
+        const preserveImage = run.keepFlaggedPreview !== false && (decision.confidence < flaggedThreshold || hasMarkers);
+        const thresholdSource = run.confidenceOverride != null ? '设置阈值' : 'Spec 阈值';
         const parts = lowConfidence
           ? [
-              `模型置信度 ${decision.confidence.toFixed(2)} 低于 Spec 阈值 ${reviewThreshold.toFixed(2)}`,
+              `模型置信度 ${decision.confidence.toFixed(2)} 低于${thresholdSource} ${reviewThreshold.toFixed(2)}`,
               `建议得分 ${decision.score}`,
               ...(hasMarkers ? [`触发复核词：${matchedMarkers.join('、')}`] : []),
             ]

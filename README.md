@@ -1,15 +1,15 @@
 # 苏黄共阅轻量版
 
-一个独立的 DeepSeek Harness 插件和一个小型 Chrome 扩展。支持智学网和 DeepSeek Flash，工作流使用现有 Markdown Spec。在 DSH 点击启动后，扩展读取当前答题卡，插件评分，扩展填分并点击一次智学网原生提交。智学网自行翻页后继续。DSH 面板提供启动、停止、实时状态、最近评分详情（得分、置信度、分空得分与模型理由）、答题卡预览及提交标记管理。
+一个独立的 DeepSeek Harness 插件和一个小型 Chrome 扩展。支持智学网自动化批改，默认自动同步 DeepSeek Harness 当前模型（亦可选自填 DeepSeek API Key），工作流使用现有 Markdown Spec。点击左侧边栏图标默认在**右侧边栏**打开阅卷台（无活跃会话时回退到主面板），并在 **设置 → 苏黄共阅轻量版** 提供阅卷参数与去重标记管理。
 
 ## 安装
 
 需要 DeepSeek Harness `0.2.2-rc.5` 或更新的兼容版本、Node.js `22.13+` 和桌面 Chrome 120+。
 
-1. 在本目录运行 `npm ci`。在本机 Harness 的 **插件 → 添加插件** 里选择本目录。安装后从 Harness 左侧进入 **苏黄共阅轻量版**。
+1. 在本目录运行 `npm ci`。在本机 Harness 的 **插件 → 添加插件** 里选择本目录。安装后在左侧边栏点击 **苏黄共阅轻量版** 即可在右侧边栏打开阅卷面板（亦可在 **设置 → 苏黄共阅轻量版** 配置默认参数）。
 2. 在 Chrome 打开 `chrome://extensions`，启用开发者模式，选择 **加载已解压的扩展程序**，指向本目录下的 `chrome/`（已包含扩展图标）。
 3. 登录智学网并打开要处理的阅卷页。在 DSH 面板复制 Chrome 配对码，然后在该 Chrome 标签页点扩展图标，粘贴配对码并连接当前页。空闲时可在扩展弹窗点击 **断开连接** 解绑当前页；换标签页或重启 Chrome 后，在目标页重新连接。
-4. 在 DSH 面板选择 `.md` Spec（可参考 [`examples/single-question.md`](examples/single-question.md) 与 [`examples/fill-blank.md`](examples/fill-blank.md)）和模型连接方式。确认 Spec 对应智学网当前题目，点击 **启动阅卷**。点击 **停止** 会取消待处理评分和未领取的提交许可，已经进入提交阶段的一份可能先收尾。
+4. 在 DSH 面板选择 `.md` Spec（可参考 [`examples/single-question.md`](examples/single-question.md) 与 [`examples/fill-blank.md`](examples/fill-blank.md)）和模型连接方式。确认 Spec 对应智学网当前题目，点击 **启动阅卷**。点击 **停止阅卷** 会取消待处理评分和未领取的提交许可，已经进入提交阶段的一份可能先收尾。
 
 本项目自带 Node Host，随 DSH 启停。它不需要安装苏黄共阅 Runtime。Chrome 桥监听 `127.0.0.1:17647`，同一台机器只启用一个本项目的 Host 实例。Chrome 和 Harness 应运行在同一台机器上。
 
@@ -27,14 +27,14 @@
 - **复核阈值与关键词**：`review_confidence_threshold`（默认 `0.9`）低于阈值时停止阅卷；`review_reason_markers` 命中模型理由关键词时停止；`flagged_image_confidence_threshold`（默认 `0.9`）控制复核停止时是否在内存中保留答题卡预览。
 - 当前上限为 48 KiB 的 UTF-8 Spec 和 6 MiB 的单张 PNG、JPEG 或 WebP 答题图。
 
-## DeepSeek Flash 连接方式
+## 模型连接方式
 
 | 方式 | 行为 |
 |---|---|
-| 自填 DeepSeek API Key | 默认选项。面板保存的密钥交给 DSH 凭据服务，仅供本插件使用。答题图经官方 Chat Completions API 内联发送给 `deepseek-flash`。 |
-| 使用 Harness 的 DeepSeek 账户 | 复用 Harness 已登录账户的 `deepseek-account` 路由，同样指定 `deepseek-flash`。账户必须拥有该模型的图片调用能力。答题图通过 Harness 附件服务保存，DSH 的模型适配器还可能通过 DeepSeek Files 上传。选择这个模式前请确认允许相应保留。 |
+| 使用 DeepSeek Harness 模型 | 默认选项。自动保持与 DeepSeek Harness 一致的模型（优先跟随当前会话模型，其次 Harness 默认模型，或内置 `deepseek-account` 账户通道）。所选模型必须拥有图片输入能力，插件会在发送请求前按模型支持范围协调推理强度参数。 |
+| 自填 DeepSeek API Key | 面板或设置页保存的密钥交给 DSH 凭据服务，仅供本插件使用。答题图经官方 Chat Completions API 内联发送给 `deepseek-flash`。 |
 
-面板的账户状态显示本机是否已存有登录凭据。实际模型权限、额度和图片能力以调用结果为准。DSH 会话当前选中的模型不影响阅卷，两种方式都固定使用 `deepseek-flash`，失败时不会自动切换模式。遇到临时网络故障、5xx 或 429 限流时会在 75 秒总时限内短暂退避重试最多 1 次（401/402/403 鉴权或额度错误及用户中止不重试）；若模型输出因长度被截断，会扩充输出上限重试 1 次。自填 API 的请求格式可见 [DeepSeek 图像理解文档](https://api-docs.deepseek.com/zh-cn/guides/vision/)。
+面板实时显示当前使用的模型通道与来源。失败时不会在模式之间自动切换。遇到临时网络故障、5xx 或 429 限流时会在 75 秒总时限内短暂退避重试最多 1 次（401/402/403 鉴权或额度错误及用户中止不重试）；若模型输出因长度被截断，会扩充输出上限重试 1 次。自填 API 的请求格式可见 [DeepSeek 图像理解文档](https://api-docs.deepseek.com/zh-cn/guides/vision/)。
 
 ## 阅卷行为
 

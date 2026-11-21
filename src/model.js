@@ -2,12 +2,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { RequestError } from './run.js';
 import { buildGradingPrompt, parseGradeDecision } from './spec.js';
 
-const MODEL = 'deepseek-flash';
+const API_MODEL = 'deepseek-flash';
 const ACCOUNT_PROVIDER = 'deepseek-account';
 const OFFICIAL_API = 'https://api.deepseek.com/chat/completions';
 const CREDENTIAL = 'dsh-suhuang-lite/deepseek-api';
-const MAX_TOKENS = 2500;
-const EXPANDED_MAX_TOKENS = 6000;
+const MAX_TOKENS = 4000;
+const EXPANDED_MAX_TOKENS = 8000;
 const RETRY_DELAY_MS = 1_000;
 const TIMEOUT_MS = 75_000;
 const NON_RETRYABLE_ACCOUNT_CODES = new Set([
@@ -16,6 +16,8 @@ const NON_RETRYABLE_ACCOUNT_CODES = new Set([
   'ACCOUNT_QUOTA',
   'QUOTA',
   'CLIENT_UPGRADE_REQUIRED',
+  'UNSUPPORTED_REASONING_EFFORT',
+  'INVALID_PREPARED_CALL',
 ]);
 
 const apiErrors = {
@@ -25,30 +27,89 @@ const apiErrors = {
   429: 'DeepSeek 请求被限流，请稍后重新启动。',
 };
 
-function accountError(code) {
+function accountError(code, target) {
+  const modelName = target?.model ?? API_MODEL;
   if (['ACCOUNT_SIGN_IN_REQUIRED', 'ACCOUNT_TOKEN_INVALID'].includes(code)) {
-    return new RequestError(422, '请在 DeepSeek Harness 中重新登录 DeepSeek 账户。');
+    return new RequestError(422, '请在 DeepSeek Harness 中重新登录账户或检查模型凭据。');
   }
-  if (['ACCOUNT_QUOTA', 'QUOTA'].includes(code)) return new RequestError(422, 'Harness 的 DeepSeek 账户额度不足。');
-  if (code === 'RATE_LIMIT') return new RequestError(429, 'DeepSeek 请求被限流，请稍后重新启动。');
+  if (['ACCOUNT_QUOTA', 'QUOTA'].includes(code)) {
+    return new RequestError(422, `Harness 账户或模型（${modelName}）额度不足。`);
+  }
+  if (code === 'RATE_LIMIT') return new RequestError(429, '模型请求被限流，请稍后重新启动。');
   if (code === 'CLIENT_UPGRADE_REQUIRED') return new RequestError(422, '请升级 DeepSeek Harness 后再使用账户模型。');
-  return new RequestError(502, 'Harness 的 DeepSeek Flash 调用未完成。请检查账户和可用模型。');
+  if (code === 'UNSUPPORTED_REASONING_EFFORT') {
+    return new RequestError(422, `当前 Harness 模型（${modelName}）不支持所请求的推理强度。`);
+  }
+  return new RequestError(502, `Harness 模型（${modelName}）调用未完成。请检查当前模型与账户状态。`);
 }
 
-export async function describeModels({ credentials, account }) {
-  const api = await credentials.describeRecord(CREDENTIAL);
-  let accountStatus = 'unavailable';
-  if (account) {
+export function normalizeHarnessSelection(selection) {
+  if (!selection || typeof selection !== 'object' || Array.isArray(selection)) return null;
+  const provider = typeof selection.provider === 'string' ? selection.provider.trim() : '';
+  const model = typeof selection.model === 'string' ? selection.model.trim() : '';
+  if (!/^[a-zA-Z0-9._:@/-]{1,128}$/.test(provider)) return null;
+  if (!model || model.length > 256 || /[\u0000-\u001F\u007F]/.test(model)) return null;
+  const rawEffort = selection.reasoningEffort;
+  if (typeof rawEffort === 'string') {
+    const reasoningEffort = rawEffort.trim();
+    if (reasoningEffort && reasoningEffort.length <= 64 && !/[\u0000-\u001F\u007F]/.test(reasoningEffort)) {
+      return { provider, model, reasoningEffort };
+    }
+  }
+  return { provider, model };
+}
+
+export function resolveHarnessTarget(account, selection) {
+  if (!account?.llm) return null;
+  let providers = [];
+  try {
+    const listed = account.llm.listProviders();
+    if (Array.isArray(listed)) providers = listed;
+  } catch {
+    return null;
+  }
+  let raw = normalizeHarnessSelection(selection);
+  let source = 'session';
+  if (!raw) {
+    let defaultSel = null;
     try {
-      const providers = account.llm.listProviders();
-      if (providers.some(provider => provider.id === ACCOUNT_PROVIDER)) {
+      defaultSel = account.getDefaultModel?.() ?? null;
+    } catch {
+      defaultSel = null;
+    }
+    raw = normalizeHarnessSelection(defaultSel);
+    source = 'default';
+  }
+  if (!raw) {
+    if (!providers.some(provider => provider?.id === ACCOUNT_PROVIDER)) return null;
+    raw = { provider: ACCOUNT_PROVIDER, model: API_MODEL };
+    source = 'fallback';
+  }
+  const providerInfo = providers.find(provider => provider?.id === raw.provider);
+  return {
+    ...raw,
+    source,
+    providerName: providerInfo?.name ?? providerInfo?.label ?? raw.provider,
+    available: Boolean(providerInfo),
+  };
+}
+
+export async function describeModels({ credentials, account, selection }) {
+  const api = await credentials.describeRecord(CREDENTIAL);
+  const target = resolveHarnessTarget(account, selection);
+  let accountStatus = 'unavailable';
+  if (target?.available) {
+    try {
+      if (target.provider === ACCOUNT_PROVIDER && account?.deepseekAccount) {
         accountStatus = (await account.deepseekAccount.getState()).status === 'credential-stored' ? 'ready' : 'signed-out';
+      } else {
+        accountStatus = 'ready';
       }
     } catch {
       // An unavailable account route leaves the standalone API option usable.
     }
   }
-  return { apiKeySet: api.configured, accountStatus };
+  return { apiKeySet: api.configured, accountStatus, harnessModel: target };
 }
 
 export async function saveApiKey(credentials, value) {
@@ -89,7 +150,7 @@ async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retry
         signal,
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: MODEL,
+          model: API_MODEL,
           thinking: { type: 'disabled' },
           response_format: { type: 'json_object' },
           temperature: 0,
@@ -132,7 +193,23 @@ async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retry
   }
 }
 
-async function gradeWithAccount(account, prompt, image, signal, retryDelayMs) {
+function reconcileReasoningEffort(controls, modelInfo) {
+  const next = { ...controls };
+  const reasoning = modelInfo?.reasoning;
+  if (!reasoning) {
+    delete next.reasoningEffort;
+  } else if (next.reasoningEffort !== undefined) {
+    const supported = Array.isArray(reasoning.efforts)
+      && reasoning.efforts.some(effort => effort.id === next.reasoningEffort);
+    if (!supported) {
+      if (reasoning.defaultEffort !== undefined) next.reasoningEffort = reasoning.defaultEffort;
+      else delete next.reasoningEffort;
+    }
+  }
+  return next;
+}
+
+async function gradeWithAccount(account, prompt, image, signal, target, retryDelayMs) {
   let maxTokens = MAX_TOKENS;
   let transientRetries = 0;
   let lengthExpanded = false;
@@ -141,14 +218,20 @@ async function gradeWithAccount(account, prompt, image, signal, retryDelayMs) {
   while (true) {
     signal.throwIfAborted();
     try {
-      const call = await account.llm.prepareCall({
-        provider: ACCOUNT_PROVIDER,
-        model: MODEL,
+      const callConfig = {
+        provider: target.provider,
+        model: target.model,
         maxTokens,
-        reasoningEffort: 'off',
-      }, signal);
-      if (!call.inputModalities?.includes('image')) {
-        throw new RequestError(422, '此 Harness 账户的 DeepSeek Flash 路由未提供图片输入。');
+      };
+      if (target.reasoningEffort !== undefined) {
+        callConfig.reasoningEffort = target.reasoningEffort;
+      } else if (target.source === 'fallback' && target.provider === ACCOUNT_PROVIDER && target.model === API_MODEL) {
+        callConfig.reasoningEffort = 'off';
+      }
+
+      const call = await account.llm.prepareCall(callConfig, signal, reconcileReasoningEffort);
+      if (Array.isArray(call.inputModalities) && !call.inputModalities.includes('image')) {
+        throw new RequestError(422, `当前 Harness 模型（${target.model}）未提供图片输入能力。请在 Harness 切换支持视觉的模型或改用自填 API Key。`);
       }
       signal.throwIfAborted();
       if (!attachment) {
@@ -186,7 +269,7 @@ async function gradeWithAccount(account, prompt, image, signal, retryDelayMs) {
           maxTokens = EXPANDED_MAX_TOKENS;
           continue;
         }
-        throw accountError(finishCode);
+        throw accountError(finishCode, target);
       }
       if ((finishKind === null || finishKind === 'error' || finishCode === 'RATE_LIMIT')
         && !NON_RETRYABLE_ACCOUNT_CODES.has(finishCode)
@@ -196,7 +279,7 @@ async function gradeWithAccount(account, prompt, image, signal, retryDelayMs) {
         await waitBeforeRetry(retryDelayMs, signal);
         continue;
       }
-      throw accountError(finishCode);
+      throw accountError(finishCode, target);
     } catch (error) {
       if (error instanceof RequestError || signal.aborted) throw error;
       const code = error?.code;
@@ -205,36 +288,72 @@ async function gradeWithAccount(account, prompt, image, signal, retryDelayMs) {
         await waitBeforeRetry(retryDelayMs, signal);
         continue;
       }
-      throw accountError(code);
+      throw accountError(code, target);
     }
   }
 }
 
-export async function prepareGrader({ credentials, account, mode, fetchImpl = fetch, retryDelayMs = RETRY_DELAY_MS }) {
-  const models = await describeModels({ credentials, account });
-  if (mode === 'api' && !models.apiKeySet) throw new RequestError(422, '请先保存自己的 DeepSeek API Key。');
-  if (mode === 'harness' && models.accountStatus !== 'ready') {
-    throw new RequestError(422, '请先在 Harness 登录 DeepSeek 账户，并确认账户模型可用。');
-  }
+export async function prepareGrader({
+  credentials,
+  account,
+  mode = 'harness',
+  selection,
+  fetchImpl = fetch,
+  retryDelayMs = RETRY_DELAY_MS,
+}) {
   if (mode !== 'api' && mode !== 'harness') throw new RequestError(400, '请选择模型连接方式。');
+  const models = await describeModels({ credentials, account, selection });
+  if (mode === 'api' && !models.apiKeySet) throw new RequestError(422, '请先保存自己的 DeepSeek API Key。');
+  const target = models.harnessModel;
+  if (mode === 'harness') {
+    if (!target || !target.available) {
+      throw new RequestError(422, '当前 Harness 没有可用的模型通道，请先在 Harness 中配置默认模型或登录账户。');
+    }
+    if (models.accountStatus === 'signed-out') {
+      throw new RequestError(422, '请先在 DeepSeek Harness 登录 DeepSeek 账户。');
+    }
+    if (models.accountStatus !== 'ready') {
+      throw new RequestError(422, '请先在 Harness 配置并启用当前模型，或切换为自填 API Key。');
+    }
+  }
 
-  return async ({ spec, image, signal }) => {
+  const activeModel = mode === 'harness'
+    ? {
+        mode: 'harness',
+        provider: target.provider,
+        providerName: target.providerName,
+        model: target.model,
+        source: target.source,
+        ...(target.reasoningEffort ? { reasoningEffort: target.reasoningEffort } : {}),
+      }
+    : {
+        mode: 'api',
+        provider: 'deepseek-api',
+        providerName: 'DeepSeek API',
+        model: API_MODEL,
+        source: 'api-key',
+      };
+  const modelLabel = activeModel.model;
+
+  const grade = async ({ spec, image, signal }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
     const prompt = buildGradingPrompt(spec);
     let text;
     try {
       text = mode === 'harness'
-        ? await gradeWithAccount(account, prompt, image, deadline, retryDelayMs)
+        ? await gradeWithAccount(account, prompt, image, deadline, target, retryDelayMs)
         : await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs);
     } catch (error) {
-      if (deadline.aborted && !signal.aborted) throw new RequestError(504, 'DeepSeek Flash 评分超时。');
+      if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
       if (error instanceof RequestError || signal.aborted) throw error;
-      throw new RequestError(502, '无法从 DeepSeek API 读取评分结果，请检查网络和账户。');
+      throw new RequestError(502, `无法从模型（${modelLabel}）读取评分结果，请检查网络与模型配置。`);
     }
     try {
       return parseGradeDecision(text, spec);
     } catch {
-      throw new RequestError(422, 'DeepSeek Flash 的评分结构或分值不符合 Spec。');
+      throw new RequestError(422, `模型（${modelLabel}）的评分结构或分值不符合 Spec。`);
     }
   };
+  grade.model = activeModel;
+  return grade;
 }

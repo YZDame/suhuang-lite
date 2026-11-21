@@ -37,20 +37,23 @@ export function createRuntime({ directory, credentials, account = () => undefine
       : '无法监听 Chrome 桥端口。';
   });
 
-  async function status() {
+  async function status(selection) {
     return {
       ...controller.status(),
       bridgeListening: bridge.listening,
+      bridgePort: BRIDGE_PORT,
       bridgeError: listenerError,
-      ...await describeModels({ credentials, account: account() }),
+      settings: state.getSettings(),
+      ...await describeModels({ credentials, account: account(), selection }),
     };
   }
 
   const ui = createUiHandler(async body => {
     if (disposed) throw new RequestError(503, '阅卷插件已经停止。');
+    const selection = body.harnessSelection;
     switch (body.action) {
       case 'status':
-        return status();
+        return status(selection);
       case 'pair':
         return { token: state.token };
       case 'preview':
@@ -65,33 +68,58 @@ export function createRuntime({ directory, credentials, account = () => undefine
         const released = state.releaseClaim(body.paperKey);
         controller.clearBlockedPaperKey(body.paperKey);
         return {
-          ...await status(),
+          ...await status(selection),
           released,
           claims: state.listClaims(20),
         };
       }
+      case 'save-settings': {
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改阅卷设置。');
+        try {
+          state.saveSettings(body.settings);
+        } catch (error) {
+          throw new RequestError(422, error.message);
+        }
+        return status(selection);
+      }
       case 'save-key':
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
         await saveApiKey(credentials, body.key);
-        return status();
+        return status(selection);
       case 'clear-key':
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
         await clearApiKey(credentials);
-        return status();
+        return status(selection);
       case 'start': {
         if (!bridge.listening) throw new RequestError(503, listenerError ?? 'Chrome 桥尚未启动。');
         if (controller.status().active) throw new RequestError(409, '已有一轮阅卷正在运行。');
         const version = ++startVersion;
         const spec = selectedSpec(body);
-        const grade = await prepareGrader({ credentials, account: account(), mode: body.mode, fetchImpl, retryDelayMs });
+        const settings = state.getSettings();
+        const mode = body.mode ?? settings.defaultMode ?? 'harness';
+        const grade = await prepareGrader({
+          credentials,
+          account: account(),
+          mode,
+          selection,
+          fetchImpl,
+          retryDelayMs,
+        });
         if (disposed || version !== startVersion) throw new RequestError(409, '这次启动已取消。');
-        controller.start({ spec, specName: body.specName, grade });
-        return status();
+        controller.start({
+          spec,
+          specName: body.specName,
+          grade,
+          confidenceOverride: settings.confidenceOverride,
+          keepFlaggedPreview: settings.keepFlaggedPreview,
+          activeModel: grade.model ?? null,
+        });
+        return status(selection);
       }
       case 'stop':
         startVersion += 1;
         controller.stop();
-        return status();
+        return status(selection);
       default:
         throw new RequestError(400, '未知的面板操作。');
     }
@@ -114,20 +142,32 @@ export function createRuntime({ directory, credentials, account = () => undefine
 }
 
 export function apply(ctx) {
-  let account;
-  ctx.inject(['llm', 'attachments', 'deepseekAccount'], accountCtx => {
-    account = {
-      llm: accountCtx.llm,
-      attachments: accountCtx.attachments,
-      deepseekAccount: accountCtx.deepseekAccount,
-    };
-    accountCtx.effect(() => () => { account = undefined; }, 'suhuang-lite account services');
+  let llmServices;
+  let defaultModelService;
+  let deepseekAccountService;
+  ctx.inject(['llm', 'attachments'], llmCtx => {
+    llmServices = { llm: llmCtx.llm, attachments: llmCtx.attachments };
+    llmCtx.effect(() => () => { llmServices = undefined; }, 'suhuang-lite llm services');
+  });
+  ctx.inject(['agentDefaultModel'], modelCtx => {
+    defaultModelService = modelCtx.agentDefaultModel;
+    modelCtx.effect(() => () => { defaultModelService = undefined; }, 'suhuang-lite default model');
+  });
+  ctx.inject(['deepseekAccount'], accCtx => {
+    deepseekAccountService = accCtx.deepseekAccount;
+    accCtx.effect(() => () => { deepseekAccountService = undefined; }, 'suhuang-lite deepseek account');
   });
   ctx.effect(() => {
     const runtime = createRuntime({
       directory: join(homedir(), '.suhuang-lite'),
       credentials: ctx.credentials,
-      account: () => account,
+      account: () => (llmServices
+        ? {
+            ...llmServices,
+            getDefaultModel: () => defaultModelService?.currentSelection?.(),
+            deepseekAccount: deepseekAccountService,
+          }
+        : undefined),
     });
     try {
       const unregister = ctx.connection.fetch.register({

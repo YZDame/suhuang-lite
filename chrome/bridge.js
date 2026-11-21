@@ -127,7 +127,7 @@ export async function bridgeRequest(attachment, action, fields, request = fetch)
   try {
     const response = await request(ENDPOINT, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${attachment.token}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',

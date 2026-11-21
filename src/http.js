@@ -1,12 +1,12 @@
-import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { RequestError } from './run.js';
 
 export const BRIDGE_PORT = 17647;
 export const BRIDGE_PATH = '/v1/bridge';
 export const UI_PATH = '/api/suhuang-lite';
+export const EXTENSION_ID = 'fjoncgfnkloppefkohlconoabiloeggg';
+export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const MAX_UI_REQUEST_BYTES = 128 * 1024;
 const MAX_BRIDGE_REQUEST_BYTES = 8 * 1024 * 1024 + 4096;
 
@@ -90,27 +90,22 @@ export function createUiHandler(handler) {
   };
 }
 
-export function createBridgeServer({ token, handler }) {
+export function createBridgeServer({ handler }) {
   const dispatch = jsonAction(handler, MAX_BRIDGE_REQUEST_BYTES);
-  const expected = Buffer.from(`Bearer ${token}`);
   return createServer({ requestTimeout: 15_000, headersTimeout: 5_000 }, (request, response) => {
     if (request.url !== BRIDGE_PATH) return reply(response, 404, { error: '未找到 Chrome 桥接口。' });
     if (!LOOPBACK.has(request.socket.remoteAddress) || request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
       return reply(response, 403, { error: 'Chrome 桥只接受本机连接。' });
     }
     const origin = request.headers.origin;
-    if (origin && !EXTENSION_ORIGIN.test(origin)) return reply(response, 403, { error: '只接受 Chrome 扩展来源。' });
+    if (origin && origin !== EXTENSION_ORIGIN) return reply(response, 403, { error: '只接受苏黄 Chrome 扩展来源。' });
     if (origin) response.setHeader('Access-Control-Allow-Origin', origin);
     if (origin && request.method === 'OPTIONS') {
       response.writeHead(204, {
         'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Allow-Headers': 'Content-Type',
       }).end();
       return;
-    }
-    const supplied = Buffer.from(request.headers.authorization ?? '');
-    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-      return reply(response, 401, { error: 'Chrome 配对码无效。请从 DSH 面板重新复制。' });
     }
     return dispatch(request, response);
   });

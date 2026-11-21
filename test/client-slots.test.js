@@ -177,7 +177,7 @@ test('registers all 4 DSH seats and uses IconListPenOutlineRegular for left side
 
   assert.ok(settings);
   assert.equal(settings.options.order, 120);
-  assert.equal(settings.options.label(), '苏黄共阅轻量版');
+  assert.equal(settings.options.label(), '苏黄共阅 Lite');
 
   assert.ok(main);
   assert.equal(ctx.rightTabDefinitions.length, 1);

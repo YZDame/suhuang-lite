@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { activePumpDelay, initBackground } from '../background.js';
@@ -7,9 +8,10 @@ import {
   validImageData, validPaperIndex, validQuestionId, zhixueOrigin,
 } from '../bridge.js';
 import { createExecutor, isNextPaper } from '../executor.js';
+import { EXTENSION_ID } from '../../src/http.js';
 
 const hash = digit => digit.repeat(64);
-const token = hash('f');
+const sampleHex = hash('f');
 const address = 'https://www.zhixue.com';
 const imageData = 'data:image/png;base64,iVBORw0KGgo=';
 const prior = {
@@ -68,15 +70,19 @@ function harness() {
     actions: action => calls.filter(call => call.action === action),
     callsTo: command => commands.filter(call => call.command === command),
     phase: (phase, pendingDecision = null) => Object.assign(state, { phase, runId: run, decision: pendingDecision }),
-    attach: () => executor.attach(11, token),
+    attach: () => executor.attach(11),
   };
 }
 
-test('manifest has limited permissions, icons, and requests use the exact loopback URL', async () => {
+test('manifest has limited permissions, deterministic key, icons, and requests use the exact loopback URL', async () => {
   const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url)));
   assert.deepEqual(manifest.host_permissions, ['https://*.zhixue.com/*', 'http://127.0.0.1/*']);
   assert.deepEqual(manifest.permissions, ['alarms', 'scripting', 'storage']);
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(typeof manifest.key, 'string');
+  const derivedHex = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32);
+  const derivedId = [...derivedHex].map(ch => String.fromCharCode(97 + Number.parseInt(ch, 16))).join('');
+  assert.equal(derivedId, EXTENSION_ID);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.side_panel, undefined);
   const expectedIcons = { 16: 'icons/icon16.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' };
@@ -88,10 +94,11 @@ test('manifest has limited permissions, icons, and requests use the exact loopba
   }
   const reply = { phase: 'idle', runId: null, decision: null };
   const fields = { ready: true };
-  const response = await bridgeRequest({ token, executorId: 'executor-1' }, 'poll', fields, async (url, options) => {
+  const response = await bridgeRequest({ executorId: 'executor-1' }, 'poll', fields, async (url, options) => {
     assert.equal(url, 'http://127.0.0.1:17647/v1/bridge');
     assert.equal(options.method, 'POST');
-    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    assert.equal(options.headers.Authorization, undefined);
+    assert.equal(options.headers['Content-Type'], 'application/json');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
     assert.deepEqual(JSON.parse(options.body), { action: 'poll', executorId: 'executor-1', ready: true });
@@ -105,8 +112,8 @@ test('HTTPS origin and card validation reject spoofed hosts, oversized and malfo
   for (const url of ['https://evilzhixue.com', 'https://zhixue.com.evil.test', 'https://.zhixue.com', 'https://a..zhixue.com', 'https://evil@zhixue.com', 'https://zhixue.com:444', 'http://zhixue.com', 'https://zhixue.com.']) {
     assert.equal(zhixueOrigin(url), null);
   }
-  assert.equal(hexKey(token), true);
-  assert.equal(hexKey(token.toUpperCase()), false);
+  assert.equal(hexKey(sampleHex), true);
+  assert.equal(hexKey(sampleHex.toUpperCase()), false);
   assert.equal(validImageData(imageData), true);
   assert.equal(validImageData('data:image/png;base64,QQ==\n'), false);
   assert.equal(validImageData('data:image/png;base64,QQ='), false);
@@ -126,7 +133,7 @@ test('attaches idempotently to one tab and sends the fixed card body', async () 
   await h.executor.tick(11);
   assert.deepEqual(h.actions('card'), [{ action: 'card', executorId: 'executor-1', runId: run, paperKey: prior.paperKey, imageData, questionId: '8' }]);
   assert.deepEqual(await h.attach(), { ok: true, phase: 'capture', pageReady: true });
-  assert.deepEqual(await h.executor.attach(99, token), { ok: false, error: 'attachment_busy' });
+  assert.deepEqual(await h.executor.attach(99), { ok: false, error: 'attachment_busy' });
   assert.doesNotMatch(JSON.stringify(h.saved()), /data:image/);
 });
 
@@ -135,7 +142,7 @@ test('tab reassignment withdraws old readiness and starts unready with a new exe
   await h.attach();
   await h.executor.tick(11);
   assert.equal(h.saved().pageReady, true);
-  const accepted = await h.executor.attach(12, token);
+  const accepted = await h.executor.attach(12);
   assert.deepEqual(accepted, { ok: true, phase: 'idle', pageReady: false });
   assert.deepEqual(h.actions('poll').slice(-2), [
     { action: 'poll', executorId: 'executor-2', ready: false },
@@ -499,7 +506,7 @@ test('background schedulePump coalesces wakes, drives active SW timers, handles 
   const tabSender = { id: 'ext-1', tab: { id: 11 }, frameId: 0, documentLifecycle: 'active', url: 'https://www.zhixue.com/mark' };
 
   // Attach while idle -> alarm created, no active-phase SW timer once idle tick completes.
-  const attached = await sendRuntime({ type: 'lite:attach', token }, popupSender);
+  const attached = await sendRuntime({ type: 'lite:attach' }, popupSender);
   assert.equal(attached.ok, true);
   assert.equal(attached.connected, true);
   assert.equal(alarm, 'zhixueAttachment');
@@ -588,7 +595,7 @@ test('background schedulePump coalesces wakes, drives active SW timers, handles 
   assert.equal(timers.size, 0);
   activeTab = { id: 11, url: 'https://www.zhixue.com/mark?paperIndex=1', status: 'complete' };
   session.zhixueAttachment.pending = { keys: { runId: run }, stage: 'clicked', until: 1000 };
-  const reattached = await sendRuntime({ type: 'lite:attach', token }, popupSender);
+  const reattached = await sendRuntime({ type: 'lite:attach' }, popupSender);
   assert.equal(reattached.ok, true);
   assert.equal(reattached.busy, true);
   for (let i = 0; i < 6; i += 1) await new Promise(resolve => setImmediate(resolve));
@@ -628,8 +635,10 @@ test('canvas flip confirmation requires inputsEmpty and rejects bare repaints en
   assert.equal(h.actions('submitted')[0].nextPaperKey, canvasNext.paperKey);
 });
 
-test('popup shows Disconnect button when connected, disables while busy, and sends lite:detach', async () => {
+test('popup connects without token, shows Disconnect button when connected, disables while busy, and sends lite:detach', async () => {
   const { createContext, runInContext } = await import('node:vm');
+  const popupHtml = await readFile(new URL('../popup.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(popupHtml, /id="token"/);
   const popupScript = await readFile(new URL('../popup.js', import.meta.url), 'utf8');
   const listeners = new Map();
   const makeEl = (tag) => ({
@@ -639,7 +648,6 @@ test('popup shows Disconnect button when connected, disables while busy, and sen
   });
   const connectBtn = makeEl('connect');
   const disconnectBtn = makeEl('disconnect');
-  const tokenInput = makeEl('token');
   const statusEl = makeEl('status');
   const formEl = makeEl('form');
   let statusReply = { ok: true, connected: false, busy: false };
@@ -650,7 +658,6 @@ test('popup shows Disconnect button when connected, disables while busy, and sen
     document: {
       querySelector(sel) {
         if (sel === 'form') return formEl;
-        if (sel === '#token') return tokenInput;
         if (sel === '#disconnect') return disconnectBtn;
         if (sel === '#status') return statusEl;
         throw new Error(`Unexpected selector ${sel}`);
@@ -673,6 +680,13 @@ test('popup shows Disconnect button when connected, disables while busy, and sen
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(disconnectBtn.hidden, true);
   assert.equal(statusEl.textContent, '尚未连接。');
+
+  // Submitting form sends one-click lite:attach without token and displays ready state.
+  await listeners.get('form:submit')({ preventDefault() {} });
+  assert.deepEqual(sent.at(-1), { type: 'lite:attach' });
+  assert.equal(disconnectBtn.hidden, false);
+  assert.equal(disconnectBtn.disabled, false);
+  assert.equal(statusEl.textContent, '已连接，等待本机开始。');
 
   // Connected on another tab and busy -> button visible and disabled.
   statusReply = { ok: true, connected: true, otherTab: true, phase: 'submitting', busy: true };

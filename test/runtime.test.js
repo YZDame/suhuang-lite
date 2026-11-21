@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,7 +9,7 @@ import test from 'node:test';
 import { BridgeError } from '../chrome/bridge.js';
 import { createExecutor } from '../chrome/executor.js';
 import { createRuntime } from '../index.js';
-import { BRIDGE_PATH, UI_PATH } from '../src/http.js';
+import { BRIDGE_PATH, EXTENSION_ID, EXTENSION_ORIGIN, UI_PATH } from '../src/http.js';
 import { openLocalState } from '../src/local-state.js';
 import { prepareGrader, saveApiKey } from '../src/model.js';
 import { RunController, validateImage } from '../src/run.js';
@@ -23,7 +24,7 @@ const otherExecutorId = 'fixture-tab-b';
 const paperKey = 'a'.repeat(64);
 const nextPaperKey = 'b'.repeat(64);
 const decisionText = '{"suggested_score":4,"confidence":0.99}';
-const extOrigin = `chrome-extension://${'a'.repeat(32)}`;
+const extOrigin = EXTENSION_ORIGIN;
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
 function fakeCredentials() {
@@ -52,10 +53,9 @@ async function fixture(t, options = {}) {
   const ui = async (action, params) => runtime.ui(new Request(`http://dsh.local${UI_PATH}`, {
     method: 'POST', headers: jsonHeaders, body: JSON.stringify({ action, ...params }),
   }));
-  const { token } = await (await ui('pair')).json();
   const bridge = async (action, params, headers) => fetch(bridgeUrl, {
     method: 'POST',
-    headers: { ...jsonHeaders, Authorization: `Bearer ${token}`, Origin: extOrigin, ...headers },
+    headers: { ...jsonHeaders, Origin: extOrigin, ...headers },
     body: JSON.stringify({ executorId, action, ...params }),
   });
   const poll = async (params) => (await bridge('poll', { ready: true, ...params })).json();
@@ -70,7 +70,7 @@ async function fixture(t, options = {}) {
     assert.fail(`Expected phase ${phase}, got ${(await poll()).phase}`);
   };
 
-  return { directory, runtime, token, ui, bridge, poll, status, start, waitForPhase };
+  return { directory, runtime, ui, bridge, poll, status, start, waitForPhase };
 }
 
 async function startApi(f) {
@@ -167,7 +167,7 @@ test('The Chrome executor and HTTP Host complete one synthetic paper together', 
       }
     },
   });
-  assert.equal((await executor.attach(4, f.token)).ok, true);
+  assert.equal((await executor.attach(4)).ok, true);
   await executor.tick(4);
   assert.equal((await f.ui('save-key', { key })).status, 200);
   assert.equal((await f.start()).status, 200);
@@ -278,7 +278,7 @@ test('A lost or uncertain submission remains claimed across reopening local stat
   await f.runtime.close();
   const reopened = openLocalState(f.directory);
   try {
-    assert.equal(reopened.token, f.token);
+    assert.equal(Object.hasOwn(reopened, 'token'), false);
     assert.equal(reopened.hasClaim(paperKey), true);
     assert.equal(reopened.claim(paperKey, 'another-run'), false);
   } finally {
@@ -286,10 +286,16 @@ test('A lost or uncertain submission remains claimed across reopening local stat
   }
 });
 
-test('Chrome bridge requires the token and rejects web origins before dispatch', async t => {
+test('Chrome bridge pins the extension origin, rejects web or other extension origins, and removes pairing', async t => {
+  const manifest = JSON.parse(await readFile(new URL('../chrome/manifest.json', import.meta.url), 'utf8'));
+  const derivedHex = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32);
+  const derivedId = [...derivedHex].map(ch => String.fromCharCode(97 + Number.parseInt(ch, 16))).join('');
+  assert.equal(derivedId, EXTENSION_ID);
+
   const f = await fixture(t);
-  assert.equal((await f.bridge('poll', {}, { Authorization: 'Bearer wrong' })).status, 401);
+  assert.equal((await f.ui('pair')).status, 400);
   assert.equal((await f.bridge('poll', {}, { Origin: 'https://host.example' })).status, 403);
+  assert.equal((await f.bridge('poll', {}, { Origin: `chrome-extension://${'a'.repeat(32)}` })).status, 403);
   assert.equal((await f.status()).connected, false);
   await f.poll();
   assert.equal((await f.status()).connected, true);
@@ -875,4 +881,63 @@ test('save-settings persists across reopening SQLite, rejects invalid/active edi
   } finally {
     reopened.close();
   }
+});
+
+test('select-spec validates and remembers savedSpec across runs, and status distinguishes reviewStop and averageMs', async t => {
+  let modelPayload = '{"suggested_score":4,"confidence":0.99,"reason":"完整"}';
+  const f = await fixture(t, { fetchImpl: async () => apiResponse(modelPayload) });
+  await f.poll();
+  assert.equal((await f.ui('save-key', { key })).status, 200);
+  assert.equal((await f.status()).savedSpec, null);
+
+  // Rejects invalid spec immediately on select-spec
+  assert.equal((await f.ui('select-spec', { specName: 'bad.md', specText: '---\nid: q1\n---' })).status, 422);
+  assert.equal((await f.status()).savedSpec, null);
+
+  // Valid select-spec returns parsed summary and persists in SQLite
+  const selRes = await f.ui('select-spec', { specName, specText });
+  assert.equal(selRes.status, 200);
+  const selStatus = await selRes.json();
+  assert.deepEqual(selStatus.savedSpec, {
+    specName: 'sample.md',
+    id: 'q1',
+    subject: 'math',
+    type: 'single',
+    maxScore: 5,
+    scoreStep: 1,
+    blankCount: 0,
+    blanks: [],
+  });
+
+  // Start without passing specText/specName uses remembered savedSpec
+  const startRes = await f.ui('start', { mode: 'api' });
+  assert.equal(startRes.status, 200);
+  let { runId } = await f.poll();
+  const first = await giveCard(f, runId, paperKey);
+  const params = claimParams(runId, first.decision);
+  assert.equal((await f.bridge('claim', params)).status, 200);
+  assert.equal((await f.bridge('submitted', { ...params, nextPaperKey })).status, 200);
+
+  let st = await f.status();
+  assert.equal(st.completed, 1);
+  assert.equal(typeof st.averageMs, 'number');
+  assert.ok(st.averageMs >= 1);
+  assert.equal(st.reviewStop, false);
+
+  // Next paper pauses for human review -> reviewStop is true
+  modelPayload = '{"suggested_score":2,"confidence":0.55,"reason":"字迹模糊"}';
+  await f.bridge('card', { runId, paperKey: nextPaperKey, questionId: '101', imageData: png });
+  await f.waitForPhase('error');
+  st = await f.status();
+  assert.equal(st.phase, 'error');
+  assert.equal(st.reviewStop, true);
+
+  // Hard failure (e.g. bridge fail) sets reviewStop to false
+  modelPayload = '{"suggested_score":4,"confidence":0.99}';
+  assert.equal((await f.ui('start', { mode: 'api' })).status, 200);
+  ({ runId } = await f.poll());
+  await f.bridge('fail', { runId, code: 'controls_unavailable' });
+  st = await f.status();
+  assert.equal(st.phase, 'error');
+  assert.equal(st.reviewStop, false);
 });

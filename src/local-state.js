@@ -1,5 +1,4 @@
-import { randomBytes } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -32,14 +31,6 @@ function normalizeSettingsRow(rows) {
 
 export function openLocalState(directory) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const tokenPath = join(directory, 'chrome-token');
-  try {
-    writeFileSync(tokenPath, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-  }
-  const token = readFileSync(tokenPath, 'utf8');
-  if (!PAPER_KEY.test(token)) throw new Error('The Suhuang Lite Chrome token is invalid.');
 
   const path = join(directory, 'submissions.sqlite');
   closeSync(openSync(path, 'a', 0o600));
@@ -68,6 +59,7 @@ export function openLocalState(directory) {
   `);
   const remove = db.prepare('DELETE FROM submissions WHERE paper_key = ?');
   const listSettings = db.prepare('SELECT key, value FROM settings');
+  const getSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsertSetting = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -75,6 +67,23 @@ export function openLocalState(directory) {
 
   function getSettings() {
     return normalizeSettingsRow(listSettings.all());
+  }
+
+  function getLastSpec() {
+    const row = getSetting.get('lastSpec');
+    if (!row) return null;
+    try {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed.specName === 'string' && typeof parsed.specText === 'string') {
+        return { specName: parsed.specName, specText: parsed.specText };
+      }
+    } catch {}
+    return null;
+  }
+
+  function saveLastSpec({ specName, specText }) {
+    if (typeof specName !== 'string' || typeof specText !== 'string') return;
+    upsertSetting.run('lastSpec', JSON.stringify({ specName, specText }));
   }
 
   function saveSettings(patch) {
@@ -109,7 +118,6 @@ export function openLocalState(directory) {
   }
 
   return {
-    token,
     hasClaim: paperKey => lookup.get(paperKey) !== undefined,
     claim: (paperKey, runId) => insert.run(paperKey, runId, Date.now()).changes === 1,
     confirm: paperKey => update.run(Date.now(), paperKey),
@@ -128,6 +136,8 @@ export function openLocalState(directory) {
     },
     getSettings,
     saveSettings,
+    getLastSpec,
+    saveLastSpec,
     close: () => db.close(),
   };
 }

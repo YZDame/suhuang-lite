@@ -24,18 +24,41 @@ function selectedSpec({ specText, specName }) {
   }
 }
 
+function summarizeSpec(spec, specName) {
+  return {
+    specName,
+    id: spec.id,
+    subject: spec.subject,
+    type: spec.type,
+    maxScore: spec.maxScore,
+    scoreStep: spec.scoreStep,
+    blankCount: Array.isArray(spec.blanks) ? spec.blanks.length : 0,
+    blanks: Array.isArray(spec.blanks) ? spec.blanks.map(blank => ({ id: blank.id, maxScore: blank.maxScore })) : [],
+  };
+}
+
 export function createRuntime({ directory, credentials, account = () => undefined, fetchImpl, retryDelayMs }) {
   const state = openLocalState(directory);
   const controller = new RunController(state);
-  const bridge = createBridgeServer({ token: state.token, handler: body => controller.handleBridge(body) });
+  const bridge = createBridgeServer({ handler: body => controller.handleBridge(body) });
   let listenerError = null;
   let disposed = false;
   let startVersion = 0;
   bridge.on('error', error => {
     listenerError = error.code === 'EADDRINUSE'
-      ? 'Chrome 桥端口 17647 已被占用。请只在一个本机 Harness 实例启用苏黄共阅轻量版。'
+      ? 'Chrome 桥端口 17647 已被占用。请只在一个本机 Harness 实例启用苏黄共阅 Lite。'
       : '无法监听 Chrome 桥端口。';
   });
+
+  function savedSpecSummary() {
+    const last = state.getLastSpec();
+    if (!last) return null;
+    try {
+      return summarizeSpec(selectedSpec(last), last.specName);
+    } catch {
+      return null;
+    }
+  }
 
   async function status(selection) {
     return {
@@ -44,6 +67,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
       bridgePort: BRIDGE_PORT,
       bridgeError: listenerError,
       settings: state.getSettings(),
+      savedSpec: savedSpecSummary(),
       ...await describeModels({ credentials, account: account(), selection }),
     };
   }
@@ -54,10 +78,17 @@ export function createRuntime({ directory, credentials, account = () => undefine
     switch (body.action) {
       case 'status':
         return status(selection);
-      case 'pair':
-        return { token: state.token };
       case 'preview':
         return controller.preview();
+      case 'select-spec': {
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更换评分细则。');
+        const spec = selectedSpec(body);
+        state.saveLastSpec({ specName: body.specName, specText: body.specText });
+        return {
+          ...await status(selection),
+          savedSpec: summarizeSpec(spec, body.specName),
+        };
+      }
       case 'claims':
         return { claims: state.listClaims(20) };
       case 'release-claim': {
@@ -94,7 +125,11 @@ export function createRuntime({ directory, credentials, account = () => undefine
         if (!bridge.listening) throw new RequestError(503, listenerError ?? 'Chrome 桥尚未启动。');
         if (controller.status().active) throw new RequestError(409, '已有一轮阅卷正在运行。');
         const version = ++startVersion;
-        const spec = selectedSpec(body);
+        const specInput = (body.specText == null && body.specName == null)
+          ? (state.getLastSpec() ?? body)
+          : body;
+        const spec = selectedSpec(specInput);
+        state.saveLastSpec({ specName: specInput.specName, specText: specInput.specText });
         const settings = state.getSettings();
         const mode = body.mode ?? settings.defaultMode ?? 'harness';
         const grade = await prepareGrader({
@@ -108,7 +143,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
         if (disposed || version !== startVersion) throw new RequestError(409, '这次启动已取消。');
         controller.start({
           spec,
-          specName: body.specName,
+          specName: specInput.specName,
           grade,
           confidenceOverride: settings.confidenceOverride,
           keepFlaggedPreview: settings.keepFlaggedPreview,

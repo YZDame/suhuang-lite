@@ -1,5 +1,4 @@
 const form = document.querySelector('form');
-const token = document.querySelector('#token');
 const button = form.querySelector('button');
 const disconnect = document.querySelector('#disconnect');
 const status = document.querySelector('#status');
@@ -35,8 +34,7 @@ function show(reply) {
   syncDisconnect(reply);
   if (reply?.error === 'unsupported_tab') status.textContent = '请先打开智学网阅卷标签页。';
   else if (reply?.error === 'attachment_busy') status.textContent = '当前连接仍在工作，请先在本机停止。';
-  else if (reply?.error === 'invalid_token') status.textContent = '请输入 64 位小写十六进制令牌。';
-  else if (!reply?.ok) status.textContent = '连接失败，请检查本机服务和令牌。';
+  else if (!reply?.ok) status.textContent = '连接失败，请确认 DeepSeek Harness 中已启用苏黄共阅 Lite。';
   else if (reply.otherTab) status.textContent = '已连接到另一个标签页。';
   else if (reply.phase === 'idle' && !reply.pageReady) status.textContent = '已连接本机，等待当前阅卷页就绪。';
   else status.textContent = phaseText[reply.phase] || '尚未连接。';
@@ -62,10 +60,9 @@ form.addEventListener('submit', async event => {
   disconnect.disabled = true;
   status.textContent = '正在连接…';
   try {
-    const reply = await chrome.runtime.sendMessage({ type: 'lite:attach', token: token.value.trim() });
+    const reply = await chrome.runtime.sendMessage({ type: 'lite:attach' });
     actionError = !reply?.ok;
     show(reply);
-    if (reply?.ok) token.value = '';
   } catch {
     actionError = true;
     show(null);

@@ -2,7 +2,6 @@
   if (globalThis.suhuangLiteContent) return;
   globalThis.suhuangLiteContent = true;
 
-  const page = globalThis.suhuangLiteZhixue;
   let executorId = null;
   let pageActive = true;
   let prepared = null;
@@ -14,12 +13,22 @@
 
   function wake(force = false) {
     if (!executorId || !pageActive || document.prerendering) return;
+    if (!chrome?.runtime?.id) {
+      stop();
+      return;
+    }
     if (!force && Date.now() - lastWake < 950) return;
     lastWake = Date.now();
     const binding = executorId;
-    chrome.runtime.sendMessage({ type: 'lite:wake', executorId: binding, clicked }).then(reply => {
-      if (reply?.active === false && executorId === binding) stop();
-    }, () => {});
+    try {
+      chrome.runtime.sendMessage({ type: 'lite:wake', executorId: binding, clicked }).then(reply => {
+        if (reply?.active === false && executorId === binding) stop();
+      }, () => {
+        if (!chrome?.runtime?.id) stop();
+      });
+    } catch {
+      stop();
+    }
   }
 
   function stop() {
@@ -61,11 +70,12 @@
   addEventListener('popstate', () => wake());
   addEventListener('hashchange', () => wake());
   addEventListener('load', event => {
-    if (event.target.tagName === 'IMG') wake();
+    if (event.target?.tagName === 'IMG') wake();
   }, true);
 
   async function handle(message) {
-    if (!pageActive || document.prerendering || !page.zhixueOrigin(location.href) || window !== window.top) return null;
+    const page = globalThis.suhuangLiteZhixue;
+    if (!page || !pageActive || document.prerendering || !page.zhixueOrigin(location.href) || window !== window.top) return null;
     if (message.command === 'stop') {
       if (executorId === message.executorId) stop();
       return null;
@@ -136,9 +146,13 @@
     }
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message?.type !== 'lite:page' || sender.id !== chrome.runtime.id || sender.tab) return false;
-    handle(message).then(reply, () => reply(null));
-    return true;
-  });
+  try {
+    chrome.runtime.onMessage.addListener((message, sender, reply) => {
+      if (!chrome?.runtime?.id || message?.type !== 'lite:page' || sender.id !== chrome.runtime.id || sender.tab) return false;
+      handle(message).then(reply, () => reply(null));
+      return true;
+    });
+  } catch {
+    stop();
+  }
 })();

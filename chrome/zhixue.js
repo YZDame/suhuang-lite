@@ -1,26 +1,24 @@
 (() => {
-  if (globalThis.suhuangLiteZhixue) return;
-
   const answerSelectorTiers = [
     'img.enhance-definition-bright',
-    'div[name="topicImg"] img, #imgMain img, #topicImgContent img',
-    '.paper-img img, .answer-sheet img, .student-answer img, .marking-image img',
+    'div[name="topicImg"] img, #imgMain img, #topicImgContent img, div[name="topicImg"] canvas, #imgMain canvas, #topicImgContent canvas',
+    '.paper-img img, .answer-sheet img, .student-answer img, .marking-image img, .question-content img, img[src*="zhixue" i], img[src*="answer" i], img[src*="paper" i], .paper-img canvas, .answer-sheet canvas, .student-answer canvas, .marking-image canvas',
     'canvas.answer-canvas',
   ];
   const primaryScoreSelector = 'input[name="topicTxt"], input.topictxt_input, input.scores.fl';
   const placeholderScoreSelector = 'input[placeholder*="满分"], input[placeholder="分数"], input[placeholder*="分"]';
-  const panelSelector = '.marking-panel, .score-panel, .grading-area, .operation-area';
+  const panelSelector = '.marking-panel, .score-panel, .grading-area, .operation-area, .marking_right, .topic_right, .mark_right, .score_box, .score-box, .give-score, .mark-panel, .scoring-panel, #markingRight';
   const scopedScoreSelector = [
     'input[name="score"]', 'input[name="finalScore"]', 'input.score-input',
     '.score-input input', 'input[placeholder*="score" i]', 'input[type="number"]',
     'input.el-input__inner',
   ].join(', ');
-  const submitCandidateSelector = 'button, a, [role="button"], input[type="submit"], input[type="button"]';
+  const submitCandidateSelector = 'button, a, [role="button"], input[type="submit"], input[type="button"], .submit-btn, .submit-button, .btn-submit';
   const submitExcludedSelector = '.next-paper, .auto-next, .danger, a[href*="next" i]';
-  const primarySubmitSelector = '.el-button--primary, .submit-button, .submit-btn, button.submit-btn, button[name="submit"], [type="submit"]';
+  const primarySubmitSelector = '.el-button--primary, .submit-button, .submit-btn, .btn-submit, button.submit-btn, button[name="submit"], [type="submit"]';
   const submitExcludedLabel = /下一份|继续批改/;
-  const decoyScorePattern = /自定义|custom/i;
-  const scoreHintPattern = /分|score|topicTxt/i;
+  const decoyScorePattern = /自定义|custom|搜索|查找|search|filter|跳转/i;
+  const scoreHintPattern = /分|score|topicTxt|mark|grade/i;
   const questionIdPattern = /^[a-zA-Z0-9_-]{1,64}$/;
   const paperIndexPattern = /^[a-zA-Z0-9_-]{1,32}$/;
   const paperIndexKeys = ['paperIndex', 'paper_index', 'paperNo', 'paper', 'index'];
@@ -176,7 +174,7 @@
   }
 
   function inputs() {
-    const candidate = element => visible(element) && ['text', 'number', 'tel'].includes(element.type) &&
+    const candidate = element => visible(element) && ['text', 'number', 'tel', ''].includes(element.type) &&
       !decoyScorePattern.test([
         element.placeholder, element.name, element.className, element.value, element.getAttribute('aria-label'),
       ].filter(Boolean).join(' '));
@@ -185,22 +183,39 @@
     const byPlaceholder = Array.from(document.querySelectorAll(placeholderScoreSelector)).filter(candidate);
     if (byPlaceholder.length) return byPlaceholder;
     return Array.from(document.querySelectorAll(scopedScoreSelector))
-      .filter(element => candidate(element) && (element.closest(panelSelector) || (isElInput(element) && hasScoreHint(element))));
+      .filter(element => candidate(element) && (
+        element.closest(panelSelector)
+        || hasScoreHint(element)
+        || element.type === 'number'
+        || element.getAttribute('max') !== null
+        || element.getAttribute('step') !== null
+      ));
+  }
+
+  function deduplicateNested(elements) {
+    return elements.filter(el => !elements.some(other => other !== el && typeof other.contains === 'function' && other.contains(el)));
   }
 
   function submitButton(scoreInputs) {
-    const buttons = Array.from(document.querySelectorAll(submitCandidateSelector));
-    const targets = buttons.filter(button => {
+    const buttons = Array.from(document.querySelectorAll(submitCandidateSelector)).filter(button => {
       if (!visible(button) || button.closest(submitExcludedSelector)) return false;
       const label = (button.tagName === 'INPUT' ? button.value : button.innerText || button.textContent || '').replace(/\s+/g, '');
-      if (!label || submitExcludedLabel.test(label)) return false;
-      if (label === '提交分数' || label === '提交评分') return true;
-      if (!(label === '提交' || /^提交[（(]enter[）)]$/i.test(label))) return false;
+      return Boolean(label) && !submitExcludedLabel.test(label);
+    });
+    const explicit = deduplicateNested(buttons.filter(button => {
+      const label = (button.tagName === 'INPUT' ? button.value : button.innerText || button.textContent || '').replace(/\s+/g, '');
+      return /^(?:提交分数|提交评分|打分提交)(?:[（(]enter[）)])?$/i.test(label);
+    }));
+    if (explicit.length === 1) return explicit[0];
+    if (explicit.length > 1) return null;
+    const scoped = deduplicateNested(buttons.filter(button => {
+      const label = (button.tagName === 'INPUT' ? button.value : button.innerText || button.textContent || '').replace(/\s+/g, '');
+      if (!/^(?:提交|确认提交)(?:[（(]enter[）)])?$/i.test(label)) return false;
       if (!button.matches(primarySubmitSelector)) return false;
       const panel = button.closest(panelSelector);
       return scoreInputs.every(input => (button.form && button.form === input.form) || (panel && panel.contains(input)));
-    });
-    return targets.length === 1 ? targets[0] : null;
+    }));
+    return scoped.length === 1 ? scoped[0] : null;
   }
 
   function locateControls() {
@@ -214,7 +229,7 @@
     const targets = locateControls();
     if (!targets) return null;
     const { button, scoreInputs } = targets;
-    if (usable(button) || (button.matches(':disabled, [aria-disabled="true"]') && scoreInputs.some(input => !input.value.trim()))) {
+    if (usable(button) || (visible(button) && scoreInputs.some(input => !input.value.trim()))) {
       return targets;
     }
     return null;

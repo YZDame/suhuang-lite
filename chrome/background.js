@@ -50,7 +50,8 @@ export function initBackground(
         target: { tabId: tab.id, frameIds: [0] },
         files: ['zhixue.js', 'content.js'],
       });
-      return await chromeApi.tabs.sendMessage(tab.id, message, { documentId: injected.documentId });
+      const options = injected?.documentId ? { documentId: injected.documentId } : { frameId: 0 };
+      return await chromeApi.tabs.sendMessage(tab.id, message, options);
     } catch {
       // A closed, loading or navigated tab has no available page executor.
       return null;
@@ -141,6 +142,7 @@ export function initBackground(
   async function status() {
     const [attachment, tab] = await Promise.all([load(), currentTab()]);
     if (!attachment) return { ok: true, connected: false, busy: false };
+    if (attachment.offline || !attachment.pageReady) schedulePump(attachment.tabId);
     const busy = Boolean(attachment.pending || activePhases.has(attachment.phase));
     if (attachment.tabId !== tab?.id) return { ok: true, connected: true, otherTab: true, phase: attachment.phase, busy };
     return {
@@ -152,11 +154,11 @@ export function initBackground(
     };
   }
 
-  async function attach(token) {
+  async function attach() {
     const tab = await currentTab();
     if (!Number.isInteger(tab?.id) || !zhixueOrigin(tab.url)) return { ok: false, error: 'unsupported_tab' };
     const previous = await load();
-    const result = await executor.attach(tab.id, token);
+    const result = await executor.attach(tab.id);
     if (result.ok) {
       if (previous && previous.tabId !== tab.id) await callPage(previous, 'stop');
       await ensureAlarm();
@@ -196,7 +198,7 @@ export function initBackground(
     if (sender.id !== chromeApi.runtime.id) return false;
     if (sender.url === popupUrl && !sender.tab) {
       if (message?.type === 'lite:attach') {
-        serialize(() => attach(message.token)).then(reply, () => reply({ ok: false, error: 'bridge_failure' }));
+        serialize(() => attach()).then(reply, () => reply({ ok: false, error: 'bridge_failure' }));
         return true;
       }
       if (message?.type === 'lite:detach') {
@@ -247,7 +249,7 @@ export function initBackground(
   chromeApi.runtime.onInstalled.addListener(() => {
     load().then(attachment => {
       if (!attachment) return;
-      syncPumpTimer(attachment);
+      schedulePump(attachment.tabId);
       return ensureAlarm();
     }).catch(() => {});
   });

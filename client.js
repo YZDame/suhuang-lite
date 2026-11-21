@@ -18,39 +18,44 @@ window.__ModuleLoader__.load({
 
     const messages = {
       zh: {
-        title: '苏黄共阅轻量版',
+        title: '苏黄共阅 Lite',
         subtitle: '自动读取智学网答卷并调用模型评分',
         tabHint: '在右侧边栏打开苏黄共阅阅卷台，边看会话边控制智学网自动阅卷。',
         rightPanelHint: '当前没有打开的会话，已改在主面板打开；如需停靠右侧栏，请先打开或新建一个会话。',
         openInRightPanel: '停靠右侧栏',
         openConsole: '打开阅卷面板',
         refresh: '刷新',
+        adjustSetup: '调整',
+        collapseSetup: '收起',
         connected: '智学网已连接',
+        tabConnectedWaiting: '智学网标签页已连接',
         disconnected: '智学网未连接',
-        loading: '正在连接本机服务…',
+        loading: '正在连接…',
         offline: '无法读取本机阅卷状态。',
-        pair: '复制配对码',
-        copied: '配对码已复制',
-        code: 'Chrome 配对码',
-        pairHelp: '在 Chrome 打开智学网阅卷页，点扩展图标并粘贴配对码连接当前页。',
-        codeVisible: '配对码已显示，可手动复制。',
-        tabReadyDetail: '已连接 1 个智学网阅卷标签页，可开始阅卷。',
-        multiple: '检测到多个已连接的阅卷标签页，请只保留一个。',
-        spec: '评分规范（.md）',
-        chooseSpec: '选择 .md',
-        changeSpec: '更换 .md',
-        noSpecSelected: '尚未选择题目 Spec 文件。',
-        tooLarge: 'Spec 超过 48 KiB。',
+        connectHelp: '在 Chrome 打开智学网阅卷页，点扩展图标一键连接。',
+        tabReadyDetail: '已连接 1 个阅卷标签页',
+        tabWaitingReadyDetail: '已连接扩展，请进入具体题目批改画面（可见答题卡与给分框）',
+        multiple: '检测到多个已连接的阅卷页，请只保留一个。',
+        spec: '评分细则',
+        chooseSpec: '选择细则',
+        changeSpec: '更换细则',
+        noSpecSelected: '尚未选择评分细则（.md）',
+        tooLarge: '评分细则超过 48 KiB。',
         fileType: '请选择 .md 文件。',
-        fileEmpty: 'Spec 文件为空。',
-        fileEncoding: 'Spec 需要使用 UTF-8 编码。',
+        fileEmpty: '评分细则文件为空。',
+        fileEncoding: '评分细则需要使用 UTF-8 编码。',
+        specTypeSingle: '单题',
+        specTypeFill: '填空',
+        specBlankUnit: '空',
+        scoreUnit: '分',
+        stepUnit: '步长',
         model: '模型连接',
         api: 'API Key',
         harness: 'Harness 模型',
         apiFull: '自填 DeepSeek API Key',
         harnessFull: '使用 DeepSeek Harness 模型（默认）',
         harnessFollowing: '自动同步 DeepSeek Harness 当前模型',
-        harnessNoModel: '当前 Harness 未就绪可用模型，请在 Harness 配置默认模型或改用 API Key。',
+        harnessNoModel: '当前未就绪可用模型，请在 Harness 配置默认模型或改用 API Key。',
         harnessOut: '请先在 DeepSeek Harness 登录账户。',
         sourceSession: '当前会话模型',
         sourceDefault: 'Harness 默认模型',
@@ -62,54 +67,59 @@ window.__ModuleLoader__.load({
         remove: '移除',
         changeKey: '更换密钥',
         cancel: '取消',
-        keySet: 'API Key 已保存。',
-        keyMissing: '尚未配置 DeepSeek API Key。',
+        keySet: 'API Key 已就绪',
+        keyMissing: '尚未配置 DeepSeek API Key',
         start: '启动阅卷',
         stop: '停止阅卷',
         stoppingBtn: '正在停止…',
         needTab: '请先连接一个智学网阅卷页。',
-        needSpec: '请先选择当前题目的 .md Spec。',
-        needModel: '请先完成所选模型通道配置。',
-        finishOne: '停止时，已经进入提交阶段的一份可能先收尾。',
-        dataUse: '启动后将读取智学网答题卡并调用所选模型评分，校验通过后自动填分并点击一次原生提交。',
-        count: '已完成',
+        needPageReady: '请先在智学网进入具体题目批改画面。',
+        needSpec: '请先选择当前题目的评分细则。',
+        needModel: '请先完成模型连接配置。',
+        finishOne: '停止时，已进入提交阶段的一份会先收尾。',
+        dataUse: '启动后将自动读取答题卡、评分并点击一次智学网提交。',
+        count: '已评',
         lastScore: '最近得分',
-        confidence: '置信度',
-        blanks: '分空得分',
-        reason: '评分理由',
-        preview: '查看当前答题卡',
-        hide: '关闭预览',
+        confidence: '把握度',
+        pacePrefix: '平均',
+        paceUnit: 's/份',
+        blanks: '分空',
+        reason: '依据',
+        preview: '查看答题卡',
+        hide: '收起答题卡',
         image: '当前答题卡',
-        blockedPaper: '被阻止的答卷标记',
-        releaseThis: '解除此卷标记',
-        claimsTitle: '最近提交标记',
+        reviewResumeHint: '在智学网手动给分翻页后，点上方「启动阅卷」继续。',
+        blockedPaper: '疑似已提交答卷',
+        releaseThis: '允许重评此卷',
+        claimsTitle: '防重记录',
         loadClaims: '查看记录',
-        noClaims: '暂无提交标记。',
+        noClaims: '暂无防重记录。',
         claimConfirmed: '已确认',
         claimUnconfirmed: '未确认',
-        releaseClaim: '解除标记',
+        releaseClaim: '允许重评',
         releaseWarn: '请先在智学网确认该卷未提交后再解除，避免重复提交。',
         detailsTitle: '运行详情与说明',
         bridgeLabel: 'Chrome 本机桥',
         bridgeListening: '监听中 (127.0.0.1:17647)',
         bridgeStopped: '未监听',
-        thresholdLabel: '置信度阈值',
-        followSpecThreshold: '遵循 Spec 设定',
+        thresholdLabel: '复核阈值',
+        followSpecThreshold: '遵循细则设定',
         previewPolicyLabel: '复核留图',
         enabledLabel: '开启',
         disabledLabel: '关闭',
         idle: '等待启动',
         capture: '读取答题卡',
-        grading: '模型评分中',
+        grading: 'AI 判分中',
         ready: '准备提交',
         submitting: '等待智学网翻页',
         stopping: '等待当前提交收尾',
         stopped: '已停止',
         completed: '队列已完成',
-        error: '已停机待核查',
+        review: '待人工复核',
+        error: '已暂停',
         requestError: '本机阅卷操作失败。',
-        settingsTitle: '苏黄共阅轻量版',
-        settingsDesc: '配置默认模型通道、复核阈值、Chrome 扩展配对与本地防重提交标记。',
+        settingsTitle: '苏黄共阅 Lite',
+        settingsDesc: '配置默认模型通道、复核阈值、Chrome 扩展接入与本地防重记录。',
         settingsConsoleUnavailable: '无法打开阅卷面板，请从左侧边栏进入。',
         settingsEnvTitle: '运行环境',
         settingsModelTitle: '模型连接与同步',
@@ -119,47 +129,52 @@ window.__ModuleLoader__.load({
         settingsReasoning: '推理强度',
         settingsSource: '模型来源',
         settingsReviewTitle: '阅卷与复核策略',
-        settingsReviewHint: '设置默认置信度阈值覆盖与复核停机时的图片保留策略。',
-        settingsThresholdMode: '置信度复核阈值',
-        settingsThresholdSpec: '遵循 Spec 设定（默认）',
+        settingsReviewHint: '设置默认把握度复核阈值与复核暂停时的答题卡预览策略。',
+        settingsThresholdMode: '把握度复核阈值',
+        settingsThresholdSpec: '遵循细则设定（默认）',
         settingsThresholdCustom: '自定义覆盖阈值',
         settingsThresholdValue: '覆盖阈值',
-        settingsKeepPreview: '复核停机时在内存中保留当前答题卡预览（不落盘）',
+        settingsKeepPreview: '复核暂停时在内存中保留当前答题卡预览（不落盘）',
         settingsSave: '保存阅卷设置',
         settingsSaved: '阅卷设置已保存。',
-        settingsActiveHint: '阅卷进行中，停止后可修改设置或解除标记。',
-        settingsChromeTitle: 'Chrome 扩展配对与安装',
-        settingsChromeGuide: '在 Chrome 打开 chrome://extensions，开启开发者模式，加载本插件目录下的 chrome/ 文件夹；再打开智学网阅卷页点击扩展图标粘贴配对码连接。',
-        settingsClaimsTitle: '本地去重标记管理',
-        settingsClaimsHint: '查看最近写入本地 SQLite 的提交记录；仅在确认智学网页面未提交时手动解除单条标记。',
+        settingsActiveHint: '阅卷进行中，停止后可修改设置或管理记录。',
+        settingsChromeTitle: 'Chrome 扩展安装与连接',
+        settingsChromeGuide: '在 Chrome 打开 chrome://extensions，开启开发者模式，加载本插件目录下的 chrome/ 文件夹；再打开智学网阅卷页点击扩展图标即可一键连接（无需配对码）。',
+        settingsClaimsTitle: '本地防重记录管理',
+        settingsClaimsHint: '查看最近写入本地 SQLite 的提交记录；仅在确认智学网页面未提交时手动允许重评。',
       },
       en: {
         title: 'Suhuang Lite',
-        subtitle: 'Auto-grade Zhixue answer cards from your marking spec',
+        subtitle: 'Auto-grade Zhixue answer cards from your marking rules',
         tabHint: 'Open the Suhuang Lite grading console in the right sidebar alongside your session.',
         rightPanelHint: 'No active session is open, so the console opened in the main view. Open a session first to dock it in the right sidebar.',
         openInRightPanel: 'Dock to right sidebar',
         openConsole: 'Open grading console',
         refresh: 'Refresh',
+        adjustSetup: 'Adjust',
+        collapseSetup: 'Done',
         connected: 'Zhixue connected',
+        tabConnectedWaiting: 'Zhixue tab connected',
         disconnected: 'Zhixue disconnected',
-        loading: 'Connecting to local service…',
+        loading: 'Connecting…',
         offline: 'Unable to read local grading status.',
-        pair: 'Copy pairing code',
-        copied: 'Pairing code copied',
-        code: 'Chrome pairing code',
-        pairHelp: 'Open a Zhixue grading tab in Chrome, click the extension icon, paste the code, and connect.',
-        codeVisible: 'Pairing code is shown below to copy manually.',
-        tabReadyDetail: 'One Zhixue grading tab is connected and ready.',
+        connectHelp: 'Open a Zhixue grading tab in Chrome, click the extension icon, and connect.',
+        tabReadyDetail: '1 grading tab connected',
+        tabWaitingReadyDetail: 'Extension connected; open a question grading screen with answer card and score box visible.',
         multiple: 'Multiple grading tabs connected. Leave only one connected.',
-        spec: 'Marking spec (.md)',
+        spec: 'Marking rules',
         chooseSpec: 'Choose .md',
-        changeSpec: 'Change .md',
-        noSpecSelected: 'No marking spec selected yet.',
+        changeSpec: 'Change',
+        noSpecSelected: 'No marking rules (.md) selected',
         tooLarge: 'The spec exceeds 48 KiB.',
         fileType: 'Choose a .md file.',
         fileEmpty: 'The spec file is empty.',
         fileEncoding: 'The spec must use UTF-8 encoding.',
+        specTypeSingle: 'Single',
+        specTypeFill: 'Fill-in',
+        specBlankUnit: 'blanks',
+        scoreUnit: 'pt',
+        stepUnit: 'step',
         model: 'Model connection',
         api: 'API key',
         harness: 'Harness model',
@@ -178,54 +193,59 @@ window.__ModuleLoader__.load({
         remove: 'Remove',
         changeKey: 'Change key',
         cancel: 'Cancel',
-        keySet: 'API key saved.',
-        keyMissing: 'No DeepSeek API key configured.',
+        keySet: 'API key ready',
+        keyMissing: 'No DeepSeek API key configured',
         start: 'Start grading',
         stop: 'Stop grading',
         stoppingBtn: 'Stopping…',
         needTab: 'Connect one Zhixue grading tab first.',
-        needSpec: 'Select the .md spec for the current question.',
-        needModel: 'Finish configuring the selected model connection first.',
+        needPageReady: 'Open a question grading screen in the connected Zhixue tab first.',
+        needSpec: 'Select the marking rules (.md) for the current question.',
+        needModel: 'Finish configuring the model connection first.',
         finishOne: 'A submission already in progress may finish before stopping.',
-        dataUse: 'Starting captures answer images, scores with the selected model, enters scores, and clicks Zhixue’s native submit once.',
-        count: 'Completed',
+        dataUse: 'Starting captures answer images, scores with the selected model, and clicks Zhixue’s native submit once.',
+        count: 'Graded',
         lastScore: 'Latest score',
         confidence: 'Confidence',
-        blanks: 'Blank scores',
-        reason: 'Reason',
-        preview: 'View current answer card',
-        hide: 'Close preview',
+        pacePrefix: 'Avg',
+        paceUnit: 's/paper',
+        blanks: 'Blanks',
+        reason: 'Note',
+        preview: 'View answer card',
+        hide: 'Hide answer card',
         image: 'Current answer card',
-        blockedPaper: 'Blocked paper claim',
-        releaseThis: 'Release this claim',
-        claimsTitle: 'Recent submission claims',
-        loadClaims: 'Load claims',
+        reviewResumeHint: 'Score and advance this paper in Zhixue, then click Start grading above to continue.',
+        blockedPaper: 'Previously claimed paper',
+        releaseThis: 'Allow re-grade',
+        claimsTitle: 'Deduplication log',
+        loadClaims: 'Load log',
         noClaims: 'No recent claims.',
         claimConfirmed: 'Confirmed',
         claimUnconfirmed: 'Unconfirmed',
-        releaseClaim: 'Release',
+        releaseClaim: 'Allow re-grade',
         releaseWarn: 'Confirm in Zhixue that this paper was not submitted before releasing.',
         detailsTitle: 'Runtime details & notes',
         bridgeLabel: 'Chrome local bridge',
         bridgeListening: 'Listening (127.0.0.1:17647)',
         bridgeStopped: 'Not listening',
-        thresholdLabel: 'Confidence threshold',
-        followSpecThreshold: 'Follow Spec',
+        thresholdLabel: 'Review threshold',
+        followSpecThreshold: 'Follow rules',
         previewPolicyLabel: 'Flagged preview',
         enabledLabel: 'Enabled',
         disabledLabel: 'Disabled',
         idle: 'Ready',
-        capture: 'Waiting for card',
-        grading: 'Grading',
-        ready: 'Preparing submit',
+        capture: 'Reading card',
+        grading: 'AI scoring',
+        ready: 'Submitting',
         submitting: 'Waiting for next paper',
-        stopping: 'Stopping after submit',
+        stopping: 'Finishing current submit',
         stopped: 'Stopped',
-        completed: 'Completed',
-        error: 'Stopped for review',
+        completed: 'Queue completed',
+        review: 'Review needed',
+        error: 'Paused',
         requestError: 'The local grading operation failed.',
         settingsTitle: 'Suhuang Lite',
-        settingsDesc: 'Configure default model routing, review thresholds, Chrome pairing, and local deduplication claims.',
+        settingsDesc: 'Configure default model routing, review thresholds, Chrome extension setup, and local deduplication records.',
         settingsConsoleUnavailable: 'Unable to open the grading console. Open it from the left sidebar.',
         settingsEnvTitle: 'Environment',
         settingsModelTitle: 'Model Connection & Sync',
@@ -237,15 +257,15 @@ window.__ModuleLoader__.load({
         settingsReviewTitle: 'Grading & Review Policy',
         settingsReviewHint: 'Configure optional confidence threshold override and in-memory flagged image retention.',
         settingsThresholdMode: 'Confidence threshold',
-        settingsThresholdSpec: 'Follow Spec (default)',
+        settingsThresholdSpec: 'Follow rules (default)',
         settingsThresholdCustom: 'Custom override',
         settingsThresholdValue: 'Override threshold',
-        settingsKeepPreview: 'Keep flagged answer card preview in memory on review stop (never written to disk)',
+        settingsKeepPreview: 'Keep flagged answer card preview in memory on review pause (never written to disk)',
         settingsSave: 'Save grading settings',
         settingsSaved: 'Grading settings saved.',
         settingsActiveHint: 'Grading is running. Stop the run before changing settings or releasing claims.',
-        settingsChromeTitle: 'Chrome Extension Setup & Pairing',
-        settingsChromeGuide: 'Open chrome://extensions in Chrome, enable Developer mode, and load the chrome/ directory. Then open a Zhixue grading tab and paste the pairing code.',
+        settingsChromeTitle: 'Chrome Extension Setup',
+        settingsChromeGuide: 'Open chrome://extensions in Chrome, enable Developer mode, and load the chrome/ directory. Then open a Zhixue grading tab and click the extension icon to connect.',
         settingsClaimsTitle: 'Local Claim Deduplication',
         settingsClaimsHint: 'Inspect the latest 20 local SQLite submission claims; release an entry only after verifying in Zhixue it was not submitted.',
       },
@@ -274,25 +294,25 @@ window.__ModuleLoader__.load({
       .sl-console__inner {
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 14px;
         width: 100%;
-        max-width: 760px;
+        max-width: 720px;
         margin-inline: auto;
-        padding: 24px clamp(18px, 4vw, 40px) 36px;
+        padding: 22px clamp(18px, 4vw, 36px) 32px;
       }
       .sl-console--framed .sl-console__inner {
-        padding-top: calc(24px + var(--dsh-frame-top-clearance, 0px));
+        padding-top: calc(22px + var(--dsh-frame-top-clearance, 0px));
       }
       .sl-console--compact .sl-console__inner {
-        gap: 14px;
+        gap: 12px;
         max-width: none;
-        padding: 12px 14px 20px;
+        padding: 12px 14px 18px;
       }
       .sl-head {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
       }
       .sl-head__text {
         min-width: 0;
@@ -302,31 +322,34 @@ window.__ModuleLoader__.load({
       }
       .sl-head__title {
         margin: 0;
+        font-size: 16px;
+        line-height: 22px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+      .sl-console--framed .sl-head__title {
         font-size: 18px;
         line-height: 26px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
       }
       .sl-head__subtitle {
         margin: 0;
         color: var(--dsw-alias-label-secondary, currentColor);
-        font-size: 13px;
-        line-height: 19px;
+        font-size: 12px;
+        line-height: 18px;
       }
       .sl-head__actions {
         display: flex;
         flex: none;
         align-items: center;
         gap: 6px;
-        flex-wrap: wrap;
       }
       .sl-status {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         color: var(--dsw-alias-label-secondary, currentColor);
-        font-size: 13px;
-        line-height: 20px;
+        font-size: 12px;
+        line-height: 18px;
         font-weight: 500;
         white-space: nowrap;
       }
@@ -339,20 +362,48 @@ window.__ModuleLoader__.load({
       .sl-dot[data-state="done"] { background: var(--dsw-alias-state-success-primary, currentColor); }
       .sl-dot[data-state="warning"] { background: var(--dsw-alias-state-warn-primary, currentColor); }
       .sl-dot[data-state="error"] { background: var(--dsw-alias-state-error-primary, currentColor); }
-      .sl-dot[data-state="ongoing"] { background: var(--dsw-alias-state-business-primary, currentColor); }
-      .sl-section {
+      .sl-dot[data-state="ongoing"] { background: var(--dsw-alias-label-primary, currentColor); }
+      .sl-ready-summary {
         display: flex;
-        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
         gap: 10px;
         min-width: 0;
+        padding: 8px 11px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: var(--dsw-radius-md, 10px);
+        background: var(--dsw-alias-bg-module-platform, transparent);
+      }
+      .sl-ready-summary__left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .sl-ready-summary__text {
+        overflow: hidden;
+        color: var(--dsw-alias-label-secondary, currentColor);
+        font-size: 12px;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sl-checklist-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
       }
       .sl-checklist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
         margin: 0;
         padding: 0;
         list-style: none;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: var(--dsw-radius-md, 12px);
+        background: var(--dsw-alias-bg-module-platform, transparent);
+        overflow: hidden;
       }
       .sl-ready-row {
         display: flex;
@@ -360,21 +411,15 @@ window.__ModuleLoader__.load({
         gap: 8px;
         min-width: 0;
         padding: 10px 12px;
-        border-radius: var(--dsw-radius-md, 12px);
-        background: var(--dsw-alias-bg-module-platform, transparent);
-        transition: background-color var(--ds-transition-duration-fast, 0.1s) ease;
+      }
+      .sl-ready-row + .sl-ready-row {
+        border-top: 0.5px solid var(--dsw-alias-border-l2, currentColor);
       }
       .sl-ready-row__top {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 9px;
         min-width: 0;
-      }
-      .sl-ready-row[data-status="fail"] {
-        background: color-mix(in srgb, var(--dsw-alias-state-error-primary, currentColor) 8%, transparent);
-      }
-      .sl-ready-row[data-status="warn"] {
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, currentColor) 9%, transparent);
       }
       .sl-ready-row__dot {
         display: inline-flex;
@@ -397,7 +442,15 @@ window.__ModuleLoader__.load({
         overflow: hidden;
         color: var(--dsw-alias-label-secondary, currentColor);
         font-size: 12px;
-        line-height: 18px;
+        line-height: 17px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sl-ready-row__meta {
+        overflow: hidden;
+        color: var(--dsw-alias-label-secondary, currentColor);
+        font-size: 11.5px;
+        line-height: 16px;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -408,43 +461,47 @@ window.__ModuleLoader__.load({
         display: flex;
         flex-direction: column;
         gap: 8px;
-        padding-left: 18px;
+        padding-left: 17px;
       }
       .sl-segmented {
         display: inline-flex;
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-      .sl-segmented__option {
-        min-height: 28px;
-        padding: 0 10px;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
         border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
         border-radius: var(--dsw-radius-sm, 8px);
+        background: var(--dsw-alias-bg-base, transparent);
+      }
+      .sl-segmented__option {
+        min-height: 24px;
+        padding: 0 9px;
+        border: 0.5px solid transparent;
+        border-radius: calc(var(--dsw-radius-sm, 8px) - 2px);
         background: transparent;
         color: var(--dsw-alias-label-secondary, currentColor);
         font: inherit;
         font-size: 12px;
         line-height: 18px;
         cursor: pointer;
-        transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+        transition: background-color 0.1s ease, color 0.1s ease;
       }
       .sl-segmented__option:hover:not(:disabled) {
-        background: var(--dsw-alias-interactive-bg-hover, transparent);
+        color: var(--dsw-alias-label-primary, currentColor);
       }
       .sl-segmented__option[aria-pressed="true"] {
-        border-color: transparent;
-        background: var(--dsw-alias-brand-primary, currentColor);
-        color: var(--dsw-alias-bg-base, inherit);
+        border-color: var(--dsw-alias-border-l2, currentColor);
+        background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-module-platform, transparent));
+        color: var(--dsw-alias-label-primary, currentColor);
         font-weight: 500;
       }
       .sl-segmented__option:disabled {
-        opacity: 0.55;
+        opacity: 0.5;
         cursor: not-allowed;
       }
       .sl-input {
         width: 100%;
         min-width: 0;
-        height: 32px;
+        height: 30px;
         padding: 0 10px;
         border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
         border-radius: var(--dsw-radius-sm, 8px);
@@ -455,7 +512,7 @@ window.__ModuleLoader__.load({
         line-height: 20px;
       }
       .sl-input:focus-visible {
-        outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, currentColor));
+        outline: 1.5px solid var(--dsw-alias-label-primary, currentColor);
         outline-offset: 1px;
       }
       .sl-inline {
@@ -463,6 +520,9 @@ window.__ModuleLoader__.load({
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
+      }
+      .sl-inline--between {
+        justify-content: space-between;
       }
       .sl-inline--grow > .sl-input {
         flex: 1 1 140px;
@@ -483,21 +543,26 @@ window.__ModuleLoader__.load({
         cursor: pointer;
       }
       .sl-btn--sm {
-        padding: 3px 9px;
+        padding: 2px 8px;
         font-size: 12px;
+        line-height: 18px;
       }
       .sl-btn--primary {
         border-color: transparent;
-        background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, currentColor));
-        color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base, inherit));
+        background: var(--dsw-alias-label-primary, currentColor);
+        color: var(--dsw-alias-bg-base, inherit);
         font-weight: 500;
       }
       .sl-btn--ghost {
         border-color: transparent;
         background: transparent;
+        color: var(--dsw-alias-label-secondary, currentColor);
+      }
+      .sl-btn--ghost:hover:not(:disabled) {
+        color: var(--dsw-alias-label-primary, currentColor);
       }
       .sl-btn:disabled {
-        opacity: 0.5;
+        opacity: 0.45;
         cursor: not-allowed;
       }
       .sl-hero-bar {
@@ -507,7 +572,7 @@ window.__ModuleLoader__.load({
       }
       .sl-btn--hero {
         width: 100%;
-        min-height: 38px;
+        min-height: 36px;
         justify-content: center;
       }
       .sl-surface {
@@ -515,12 +580,18 @@ window.__ModuleLoader__.load({
         flex-direction: column;
         gap: 12px;
         min-width: 0;
-        padding: 16px;
-        border-radius: var(--dsw-radius-xl, 18px);
+        padding: 14px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: var(--dsw-radius-md, 12px);
         background: var(--dsw-alias-bg-module-platform, transparent);
       }
+      .sl-surface--review {
+        border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, currentColor) 35%, var(--dsw-alias-border-l2, currentColor));
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, currentColor) 5%, var(--dsw-alias-bg-module-platform, transparent));
+      }
       .sl-surface--error {
-        background: color-mix(in srgb, var(--dsw-alias-state-error-primary, currentColor) 8%, var(--dsw-alias-bg-base, transparent));
+        border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, currentColor) 35%, var(--dsw-alias-border-l2, currentColor));
+        background: color-mix(in srgb, var(--dsw-alias-state-error-primary, currentColor) 5%, var(--dsw-alias-bg-module-platform, transparent));
       }
       .sl-surface__head {
         display: flex;
@@ -533,6 +604,7 @@ window.__ModuleLoader__.load({
         font-size: 12px;
         line-height: 18px;
         color: var(--dsw-alias-label-secondary, currentColor);
+        font-variant-numeric: tabular-nums;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -541,49 +613,51 @@ window.__ModuleLoader__.load({
       .sl-metrics {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
+        gap: 8px;
+        padding-top: 2px;
       }
       .sl-metric {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 1px;
         min-width: 0;
       }
       .sl-metric__value {
-        font-size: 20px;
-        line-height: 26px;
+        font-size: 19px;
+        line-height: 24px;
         font-weight: 600;
+        letter-spacing: -0.02em;
         font-variant-numeric: tabular-nums;
       }
       .sl-metric__label {
-        font-size: 12px;
-        line-height: 18px;
+        font-size: 11.5px;
+        line-height: 16px;
         color: var(--dsw-alias-label-secondary, currentColor);
       }
       .sl-decision {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 10px 12px;
-        border-radius: var(--dsw-radius-md, 12px);
-        background: var(--dsw-alias-bg-layer-1, transparent);
-        font-size: 13px;
-        line-height: 19px;
+        padding-top: 10px;
+        border-top: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        font-size: 12.5px;
+        line-height: 18px;
         overflow-wrap: anywhere;
       }
       .sl-blank-pills {
         display: flex;
+        align-items: center;
         flex-wrap: wrap;
-        gap: 6px;
+        gap: 5px;
       }
       .sl-pill {
         display: inline-flex;
         align-items: center;
-        padding: 2px 8px;
-        border-radius: 999px;
-        background: var(--dsw-alias-bg-module-platform, transparent);
+        padding: 1px 7px;
+        border-radius: 6px;
+        background: var(--dsw-alias-bg-layer-1, transparent);
         border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
-        font-size: 12px;
+        font-size: 11.5px;
         font-variant-numeric: tabular-nums;
       }
       .sl-note {
@@ -593,39 +667,38 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-label-secondary, currentColor);
         overflow-wrap: anywhere;
       }
+      .sl-note--warn {
+        color: var(--dsw-alias-label-primary, currentColor);
+      }
       .sl-note--error {
         color: var(--dsw-alias-state-error-primary, currentColor);
-        font-weight: 500;
       }
       .sl-note--success {
         color: var(--dsw-alias-state-success-primary, currentColor);
-        font-weight: 500;
       }
       .sl-preview {
         display: block;
         width: 100%;
         max-width: 100%;
         height: auto;
-        border-radius: var(--dsw-radius-md, 12px);
+        border-radius: var(--dsw-radius-sm, 8px);
         border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
       }
       .sl-blocked {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 10px 12px;
-        border-radius: var(--dsw-radius-md, 12px);
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, currentColor) 10%, transparent);
+        gap: 6px;
+        padding-top: 10px;
+        border-top: 0.5px solid var(--dsw-alias-border-l2, currentColor);
       }
       .sl-details {
         padding-top: 2px;
       }
       .sl-details > summary {
-        padding: 8px 2px;
+        padding: 6px 2px;
         color: var(--dsw-alias-label-secondary, currentColor);
-        font-size: 13px;
-        line-height: 20px;
-        font-weight: 500;
+        font-size: 12px;
+        line-height: 18px;
         cursor: pointer;
         user-select: none;
       }
@@ -633,7 +706,7 @@ window.__ModuleLoader__.load({
         display: flex;
         flex-direction: column;
         gap: 8px;
-        padding: 4px 2px 6px;
+        padding: 4px 0 6px;
       }
       .sl-claims {
         list-style: none;
@@ -648,13 +721,14 @@ window.__ModuleLoader__.load({
         justify-content: space-between;
         gap: 8px;
         flex-wrap: wrap;
-        padding: 8px 10px;
-        border-radius: var(--dsw-radius-md, 12px);
+        padding: 7px 10px;
+        border: 0.5px solid var(--dsw-alias-border-l2, currentColor);
+        border-radius: var(--dsw-radius-sm, 8px);
         background: var(--dsw-alias-bg-module-platform, transparent);
         font-size: 12px;
       }
       .sl-claim-row--blocked {
-        background: color-mix(in srgb, var(--dsw-alias-state-error-primary, currentColor) 9%, transparent);
+        border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, currentColor) 45%, var(--dsw-alias-border-l2, currentColor));
       }
       .sl-claim-meta {
         display: flex;
@@ -692,7 +766,7 @@ window.__ModuleLoader__.load({
       .sl-settings {
         display: flex;
         flex-direction: column;
-        gap: 22px;
+        gap: 20px;
         width: 100%;
         max-width: 720px;
         color: var(--dsw-alias-label-primary, currentColor);
@@ -754,25 +828,14 @@ window.__ModuleLoader__.load({
       }
       .sl-range {
         width: 100%;
-        accent-color: var(--dsw-alias-state-business-primary, currentColor);
+        accent-color: var(--dsw-alias-label-primary, currentColor);
       }
       @container (max-width: 440px) {
-        .sl-head {
-          flex-direction: column;
-          gap: 8px;
-        }
-        .sl-metrics {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 8px;
-        }
-        .sl-metric__value {
-          font-size: 18px;
-          line-height: 24px;
-        }
         .sl-grid {
           grid-template-columns: minmax(0, 1fr);
         }
-        .sl-ready-row__detail {
+        .sl-ready-row__detail,
+        .sl-ready-row__meta {
           white-space: normal;
         }
         .sl-ready-row__extra {
@@ -846,15 +909,6 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M13.5 8a5.5 5.5 0 1 1-1.3-3.55M13.5 2.5v2.75h-2.75', strokeLinecap: 'round', strokeLinejoin: 'round' }));
     }
 
-    async function copyToClipboard(text) {
-      if (typeof primitives.writeClipboard === 'function') {
-        const written = await primitives.writeClipboard(String(text ?? ''));
-        if (written === false) throw new Error('clipboard_unavailable');
-        return;
-      }
-      await navigator.clipboard.writeText(String(text ?? ''));
-    }
-
     function shortHash(hash) {
       return typeof hash === 'string' && hash.length > 12 ? `${hash.slice(0, 12)}…` : (hash || '');
     }
@@ -918,8 +972,52 @@ window.__ModuleLoader__.load({
       return result;
     }
 
-    function phaseDotState(phase, offline) {
-      if (offline || phase === 'error') return 'error';
+    const SUBJECT_LABELS_ZH = {
+      math: '数学',
+      chinese: '语文',
+      english: '英语',
+      physics: '物理',
+      chemistry: '化学',
+      biology: '生物',
+      politics: '政治',
+      history: '历史',
+      geography: '地理',
+    };
+
+    function formatSubject(subject, t) {
+      if (!subject) return '';
+      const isZh = t('scoreUnit') === '分';
+      const key = String(subject).toLowerCase();
+      return (isZh && SUBJECT_LABELS_ZH[key]) || subject;
+    }
+
+    function formatSpecMeta(summary, t) {
+      if (!summary || !summary.id) return '';
+      const subject = formatSubject(summary.subject, t);
+      const typeLabel = summary.type === 'fill_blank'
+        ? `${t('specTypeFill')} ${summary.blankCount} ${t('specBlankUnit')}`
+        : t('specTypeSingle');
+      const scoreLabel = `${summary.maxScore} ${t('scoreUnit')}`;
+      const stepLabel = summary.scoreStep === 0.5 ? `0.5 ${t('stepUnit')}` : null;
+      return [subject, `#${summary.id}`, typeLabel, scoreLabel, stepLabel].filter(Boolean).join(' · ');
+    }
+
+    function formatSpecChip(summary, t) {
+      if (!summary) return '';
+      if (!summary.id) return summary.specName || '';
+      const subject = formatSubject(summary.subject, t);
+      return `${subject ? `${subject} ` : ''}#${summary.id} (${summary.maxScore}${t('scoreUnit')})`;
+    }
+
+    function phaseKey(phase, offline, reviewStop) {
+      if (offline) return 'offline';
+      if (phase === 'error' && reviewStop) return 'review';
+      return phase || 'idle';
+    }
+
+    function phaseDotState(phase, offline, reviewStop) {
+      if (offline) return 'error';
+      if (phase === 'error') return reviewStop ? 'warning' : 'error';
       if (phase === 'completed') return 'done';
       if (phase === 'capture' || phase === 'grading' || phase === 'ready' || phase === 'submitting' || phase === 'stopping') return 'ongoing';
       return 'idle';
@@ -933,11 +1031,11 @@ window.__ModuleLoader__.load({
       return '—';
     }
 
-    function StatusPill({ phase, offline, t }) {
-      const key = offline ? 'offline' : phase;
-      const dotState = phaseDotState(phase, offline);
+    function StatusPill({ phase, offline, reviewStop, t }) {
+      const key = phaseKey(phase, offline, reviewStop);
+      const dotState = phaseDotState(phase, offline, reviewStop);
       return h('span', { className: 'sl-status', role: 'status', 'aria-live': 'polite' },
-        h(UiStateDot, { state: dotState, size: 8 }),
+        h(UiStateDot, { state: dotState, size: 7 }),
         t(key));
     }
 
@@ -973,20 +1071,20 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState(null);
       const [offline, setOffline] = useState(false);
       const [spec, setSpec] = useState(null);
+      const [setupOpen, setSetupOpen] = useState(false);
       const [modeOverride, setModeOverride] = useState(null);
       const [key, setKey] = useState('');
       const [editingKey, setEditingKey] = useState(false);
       const [busy, setBusy] = useState(false);
       const [stopping, setStopping] = useState(false);
       const [error, setError] = useState('');
-      const [pairing, setPairing] = useState('');
-      const [copied, setCopied] = useState(false);
       const [preview, setPreview] = useState(null);
       const [claimsOpen, setClaimsOpen] = useState(false);
       const [claims, setClaims] = useState(null);
       const revision = useRef(0);
       const specRevision = useRef(0);
       const specInputRef = useRef(null);
+      const autoPreviewKeyRef = useRef(null);
 
       const mode = modeOverride ?? (status?.settings?.defaultMode === 'api' ? 'api' : 'harness');
 
@@ -1035,7 +1133,10 @@ window.__ModuleLoader__.load({
       }, [sessionModel]);
 
       useEffect(() => {
-        if (!status?.previewAvailable) setPreview(null);
+        if (!status?.previewAvailable) {
+          autoPreviewKeyRef.current = null;
+          setPreview(null);
+        }
       }, [status?.previewAvailable]);
 
       useEffect(() => {
@@ -1044,10 +1145,28 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (status?.active) {
+          autoPreviewKeyRef.current = null;
           setPreview(null);
           setClaimsOpen(false);
+          setSetupOpen(false);
         }
       }, [status?.active]);
+
+      const reviewPreviewKey = status?.reviewStop && status?.previewAvailable
+        ? `${status.completed}:${status.lastScore ?? ''}:${status.lastConfidence ?? ''}:${status.error ?? ''}`
+        : null;
+
+      useEffect(() => {
+        if (!reviewPreviewKey || autoPreviewKeyRef.current === reviewPreviewKey) return;
+        autoPreviewKeyRef.current = reviewPreviewKey;
+        let cancelled = false;
+        request('preview')
+          .then(res => {
+            if (!cancelled && res?.imageData) setPreview(res.imageData);
+          })
+          .catch(() => {});
+        return () => { cancelled = true; };
+      }, [reviewPreviewKey]);
 
       async function perform(operation) {
         revision.current += 1;
@@ -1088,45 +1207,100 @@ window.__ModuleLoader__.load({
         event.target.value = '';
         const version = ++specRevision.current;
         setError('');
-        setSpec(null);
         if (!file) return;
         if (!/\.md$/i.test(file.name)) return setError(t('fileType'));
         if (!file.size) return setError(t('fileEmpty'));
         if (file.size > 48 * 1024) return setError(t('tooLarge'));
+        let specText;
         try {
-          const specText = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-          if (version === specRevision.current) setSpec({ specName: file.name, specText });
+          specText = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
         } catch {
           if (version === specRevision.current) setError(t('fileEncoding'));
+          return;
+        }
+        if (version !== specRevision.current) return;
+        setSpec({ specName: file.name, specText });
+        try {
+          const nextStatus = await request('select-spec', {
+            specName: file.name,
+            specText,
+            harnessSelection: selectionRef.current,
+          });
+          if (version === specRevision.current) {
+            setStatus(nextStatus);
+            setOffline(false);
+          }
+        } catch (failure) {
+          if (version === specRevision.current) {
+            setSpec(null);
+            setError(failure.message || t('requestError'));
+          }
         }
       }
 
       const running = status?.active === true;
       const browserConnected = !offline && status?.readyTabs === 1;
+      const tabAttached = !offline && Boolean(status?.connected);
       const modelReady = mode === 'api' ? Boolean(status?.apiKeySet) : status?.accountStatus === 'ready';
-      const startReady = !offline && status?.bridgeListening && browserConnected && Boolean(spec) && modelReady;
-      const startHint = !browserConnected ? 'needTab' : !modelReady ? 'needModel' : !spec ? 'needSpec' : null;
+      const savedSpec = status?.savedSpec ?? null;
+      const activeSpec = spec
+        ? (savedSpec?.specName === spec.specName ? { ...savedSpec, ...spec } : spec)
+        : savedSpec;
+      const hasSpec = Boolean(activeSpec);
+      const startReady = !offline && status?.bridgeListening && browserConnected && hasSpec && modelReady;
+      const startHint = !browserConnected
+        ? (tabAttached ? 'needPageReady' : 'needTab')
+        : !modelReady
+          ? 'needModel'
+          : !hasSpec
+            ? 'needSpec'
+            : null;
       const harnessTarget = status?.harnessModel ?? null;
 
       const tabRowStatus = offline ? 'idle' : browserConnected ? 'ok' : status?.bridgeError ? 'fail' : 'warn';
+      const tabRowLabel = browserConnected
+        ? t('connected')
+        : tabAttached
+          ? t('tabConnectedWaiting')
+          : t('disconnected');
       const tabRowDetail = status?.bridgeError
         ? status.bridgeError
         : status?.readyTabs > 1
           ? t('multiple')
           : browserConnected
             ? t('tabReadyDetail')
-            : t('pairHelp');
+            : tabAttached
+              ? t('tabWaitingReadyDetail')
+              : t('connectHelp');
+
+      const conciseModelLabel = mode === 'api'
+        ? 'deepseek-flash'
+        : (harnessTarget?.model || t('harness'));
 
       const modelRowStatus = offline ? 'idle' : modelReady ? 'ok' : 'warn';
       const modelRowDetail = mode === 'api'
         ? `deepseek-flash · ${status?.apiKeySet ? t('keySet') : t('keyMissing')}`
         : harnessTarget?.available
-          ? `${harnessTarget.model} (${harnessTarget.providerName || harnessTarget.provider}) · ${sourceLabel(harnessTarget.source, t)}${status?.accountStatus === 'signed-out' ? ` · ${t('harnessOut')}` : ''}`
+          ? (status?.accountStatus === 'signed-out' ? `${harnessTarget.model} · ${t('harnessOut')}` : harnessTarget.model)
           : t('harnessNoModel');
 
-      const specRowStatus = spec ? 'ok' : 'idle';
-      const specRowDetail = spec ? spec.specName : t('noSpecSelected');
+      const specRowStatus = hasSpec ? 'ok' : 'idle';
+      const specRowDetail = activeSpec ? activeSpec.specName : t('noSpecSelected');
+      const specMetaLine = formatSpecMeta(activeSpec, t);
       const showKeyInput = mode === 'api' && (!status?.apiKeySet || editingKey);
+      const showCollapsedSetup = startReady && !showKeyInput && (running || !setupOpen);
+
+      const isReviewPause = !offline && !error && status?.phase === 'error' && Boolean(status?.reviewStop);
+      const isHardError = Boolean(offline || error || (status?.phase === 'error' && !status?.reviewStop));
+      const surfaceModifier = isHardError ? ' sl-surface--error' : isReviewPause ? ' sl-surface--review' : '';
+
+      const paceLabel = status?.averageMs
+        ? `${t('pacePrefix')} ${(status.averageMs / 1000).toFixed(1)}${t('paceUnit')}`
+        : null;
+      const surfaceMeta = [status?.specName || activeSpec?.specName, paceLabel].filter(Boolean).join(' · ');
+      const confidenceDisplay = status?.lastConfidence == null
+        ? '—'
+        : `${Math.round(Number(status.lastConfidence) * 100)}%`;
 
       return h('main', { className: `sl-console${compact ? ' sl-console--compact' : ' sl-console--framed'}` },
         h('style', null, css),
@@ -1134,10 +1308,15 @@ window.__ModuleLoader__.load({
           h('header', { className: 'sl-head' },
             h('div', { className: 'sl-head__text' },
               h('h1', { className: 'sl-head__title' }, t('title')),
-              h('p', { className: 'sl-head__subtitle' }, t('subtitle')),
+              !compact && h('p', { className: 'sl-head__subtitle' }, t('subtitle')),
             ),
             h('div', { className: 'sl-head__actions' },
-              h(StatusPill, { phase: !status && !offline ? 'loading' : (status?.phase ?? 'idle'), offline, t }),
+              h(StatusPill, {
+                phase: !status && !offline ? 'loading' : (status?.phase ?? 'idle'),
+                offline,
+                reviewStop: status?.reviewStop,
+                t,
+              }),
               h(UiButton, {
                 size: 'sm',
                 variant: 'ghost',
@@ -1161,138 +1340,141 @@ window.__ModuleLoader__.load({
             ),
           ),
 
-          h('ul', { className: 'sl-checklist' },
-            h('li', { className: 'sl-ready-row', 'data-status': tabRowStatus },
-              h('div', { className: 'sl-ready-row__top' },
-                h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: tabRowStatus === 'ok' ? 'done' : tabRowStatus === 'fail' ? 'error' : 'warning', size: 8 })),
-                h('div', { className: 'sl-ready-row__text' },
-                  h('span', { className: 'sl-ready-row__label' }, t(browserConnected ? 'connected' : 'disconnected')),
-                  h('span', { className: 'sl-ready-row__detail', title: tabRowDetail }, tabRowDetail),
-                ),
-                h('div', { className: 'sl-ready-row__action' },
-                  h(UiButton, {
-                    size: 'sm',
-                    variant: browserConnected ? 'ghost' : 'outline',
-                    disabled: busy || !status || offline,
-                    onClick: () => perform(async () => {
-                      const { token } = await request('pair');
-                      setCopied(false);
-                      try { await copyToClipboard(token); setPairing(''); setCopied(true); }
-                      catch { setPairing(token); }
-                    }),
-                  }, t(copied ? 'copied' : 'pair')),
-                ),
-              ),
-              (pairing || copied) && h('div', { className: 'sl-ready-row__extra' },
-                pairing && h('input', {
-                  className: 'sl-input sl-code',
-                  'aria-label': t('code'),
-                  value: pairing,
-                  readOnly: true,
-                  onFocus: event => event.target.select(),
-                }),
-                h('p', { className: 'sl-note', role: 'status' }, t(copied ? 'copied' : 'codeVisible')),
-              ),
+          showCollapsedSetup ? h('div', { className: 'sl-ready-summary' },
+            h('div', { className: 'sl-ready-summary__left' },
+              h(UiStateDot, { state: 'done', size: 7 }),
+              h('span', {
+                className: 'sl-ready-summary__text',
+                title: [t('connected'), conciseModelLabel, formatSpecChip(activeSpec, t)].filter(Boolean).join(' · '),
+              }, [t('connected'), conciseModelLabel, formatSpecChip(activeSpec, t)].filter(Boolean).join(' · ')),
             ),
-
-            h('li', { className: 'sl-ready-row', 'data-status': modelRowStatus },
-              h('div', { className: 'sl-ready-row__top' },
-                h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: modelRowStatus === 'ok' ? 'done' : 'warning', size: 8 })),
-                h('div', { className: 'sl-ready-row__text' },
-                  h('span', { className: 'sl-ready-row__label' }, t('model')),
-                  h('span', { className: 'sl-ready-row__detail', title: modelRowDetail }, modelRowDetail),
-                ),
-                h('div', { className: 'sl-ready-row__action' },
-                  h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('model') },
-                    h('button', {
-                      type: 'button',
-                      className: 'sl-segmented__option',
-                      'aria-pressed': mode === 'harness' ? 'true' : 'false',
-                      disabled: running || busy,
-                      onClick: () => setModeOverride('harness'),
-                    }, t('harness')),
-                    h('button', {
-                      type: 'button',
-                      className: 'sl-segmented__option',
-                      'aria-pressed': mode === 'api' ? 'true' : 'false',
-                      disabled: running || busy,
-                      onClick: () => setModeOverride('api'),
-                    }, t('api')),
+            !running && h(UiButton, {
+              size: 'sm',
+              variant: 'ghost',
+              disabled: busy,
+              onClick: () => setSetupOpen(true),
+            }, t('adjustSetup')),
+          ) : h('div', { className: 'sl-checklist-wrap' },
+            h('ul', { className: 'sl-checklist' },
+              h('li', { className: 'sl-ready-row', 'data-status': tabRowStatus },
+                h('div', { className: 'sl-ready-row__top' },
+                  h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: tabRowStatus === 'ok' ? 'done' : tabRowStatus === 'fail' ? 'error' : 'warning', size: 7 })),
+                  h('div', { className: 'sl-ready-row__text' },
+                    h('span', { className: 'sl-ready-row__label' }, tabRowLabel),
+                    h('span', { className: 'sl-ready-row__detail', title: tabRowDetail }, tabRowDetail),
                   ),
                 ),
               ),
-              mode === 'api' && h('div', { className: 'sl-ready-row__extra' },
-                showKeyInput ? h('div', { className: 'sl-inline sl-inline--grow' },
-                  h('input', {
-                    className: 'sl-input',
-                    type: 'password',
-                    placeholder: 'sk-…',
-                    'aria-label': t('key'),
-                    value: key,
-                    autoComplete: 'off',
-                    disabled: running || busy || offline,
-                    onChange: event => setKey(event.target.value),
-                  }),
-                  h(UiButton, {
-                    size: 'sm',
-                    variant: 'primary',
-                    disabled: running || busy || !key.trim() || offline,
-                    onClick: () => perform(async () => {
-                      setStatus(await request('save-key', { key, harnessSelection: selectionRef.current }));
-                      setKey('');
-                      setEditingKey(false);
+
+              h('li', { className: 'sl-ready-row', 'data-status': modelRowStatus },
+                h('div', { className: 'sl-ready-row__top' },
+                  h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: modelRowStatus === 'ok' ? 'done' : 'warning', size: 7 })),
+                  h('div', { className: 'sl-ready-row__text' },
+                    h('span', { className: 'sl-ready-row__label' }, t('model')),
+                    h('span', { className: 'sl-ready-row__detail', title: modelRowDetail }, modelRowDetail),
+                  ),
+                  h('div', { className: 'sl-ready-row__action' },
+                    h('div', { className: 'sl-segmented', role: 'group', 'aria-label': t('model') },
+                      h('button', {
+                        type: 'button',
+                        className: 'sl-segmented__option',
+                        'aria-pressed': mode === 'harness' ? 'true' : 'false',
+                        disabled: running || busy,
+                        onClick: () => setModeOverride('harness'),
+                      }, t('harness')),
+                      h('button', {
+                        type: 'button',
+                        className: 'sl-segmented__option',
+                        'aria-pressed': mode === 'api' ? 'true' : 'false',
+                        disabled: running || busy,
+                        onClick: () => setModeOverride('api'),
+                      }, t('api')),
+                    ),
+                  ),
+                ),
+                mode === 'api' && h('div', { className: 'sl-ready-row__extra' },
+                  showKeyInput ? h('div', { className: 'sl-inline sl-inline--grow' },
+                    h('input', {
+                      className: 'sl-input',
+                      type: 'password',
+                      placeholder: 'sk-…',
+                      'aria-label': t('key'),
+                      value: key,
+                      autoComplete: 'off',
+                      disabled: running || busy || offline,
+                      onChange: event => setKey(event.target.value),
                     }),
-                  }, t('save')),
-                  status?.apiKeySet && h(UiButton, {
-                    size: 'sm',
-                    variant: 'ghost',
-                    disabled: running || busy,
-                    onClick: () => { setEditingKey(false); setKey(''); },
-                  }, t('cancel')),
-                ) : h('div', { className: 'sl-inline' },
-                  h('span', { className: 'sl-note' }, t('keySet')),
-                  h(UiButton, {
-                    size: 'sm',
-                    variant: 'ghost',
-                    disabled: running || busy || offline,
-                    onClick: () => setEditingKey(true),
-                  }, t('changeKey')),
-                  h(UiButton, {
-                    size: 'sm',
-                    variant: 'ghost',
-                    disabled: running || busy || offline,
-                    onClick: () => perform(async () => setStatus(await request('clear-key', { harnessSelection: selectionRef.current }))),
-                  }, t('remove')),
+                    h(UiButton, {
+                      size: 'sm',
+                      variant: 'primary',
+                      disabled: running || busy || !key.trim() || offline,
+                      onClick: () => perform(async () => {
+                        setStatus(await request('save-key', { key, harnessSelection: selectionRef.current }));
+                        setKey('');
+                        setEditingKey(false);
+                      }),
+                    }, t('save')),
+                    status?.apiKeySet && h(UiButton, {
+                      size: 'sm',
+                      variant: 'ghost',
+                      disabled: running || busy,
+                      onClick: () => { setEditingKey(false); setKey(''); },
+                    }, t('cancel')),
+                  ) : h('div', { className: 'sl-inline' },
+                    h('span', { className: 'sl-note' }, t('keySet')),
+                    h(UiButton, {
+                      size: 'sm',
+                      variant: 'ghost',
+                      disabled: running || busy || offline,
+                      onClick: () => setEditingKey(true),
+                    }, t('changeKey')),
+                    h(UiButton, {
+                      size: 'sm',
+                      variant: 'ghost',
+                      disabled: running || busy || offline,
+                      onClick: () => perform(async () => setStatus(await request('clear-key', { harnessSelection: selectionRef.current }))),
+                    }, t('remove')),
+                  ),
+                ),
+              ),
+
+              h('li', { className: 'sl-ready-row', 'data-status': specRowStatus },
+                h('div', { className: 'sl-ready-row__top' },
+                  h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: hasSpec ? 'done' : 'idle', size: 7 })),
+                  h('div', { className: 'sl-ready-row__text' },
+                    h('span', { className: 'sl-ready-row__label' }, t('spec')),
+                    h('span', { className: 'sl-ready-row__detail', title: specRowDetail }, specRowDetail),
+                    specMetaLine && h('span', { className: 'sl-ready-row__meta', title: specMetaLine }, specMetaLine),
+                  ),
+                  h('div', { className: 'sl-ready-row__action' },
+                    h(UiButton, {
+                      size: 'sm',
+                      variant: hasSpec ? 'ghost' : 'outline',
+                      disabled: running || busy,
+                      onClick: () => specInputRef.current?.click(),
+                    }, t(hasSpec ? 'changeSpec' : 'chooseSpec')),
+                  ),
                 ),
               ),
             ),
-
-            h('li', { className: 'sl-ready-row', 'data-status': specRowStatus },
-              h('div', { className: 'sl-ready-row__top' },
-                h('span', { className: 'sl-ready-row__dot' }, h(UiStateDot, { state: spec ? 'done' : 'idle', size: 8 })),
-                h('div', { className: 'sl-ready-row__text' },
-                  h('span', { className: 'sl-ready-row__label' }, t('spec')),
-                  h('span', { className: 'sl-ready-row__detail', title: specRowDetail }, specRowDetail),
-                ),
-                h('div', { className: 'sl-ready-row__action' },
-                  h(UiButton, {
-                    size: 'sm',
-                    variant: spec ? 'ghost' : 'outline',
-                    disabled: running || busy,
-                    onClick: () => specInputRef.current?.click(),
-                  }, t(spec ? 'changeSpec' : 'chooseSpec')),
-                ),
-              ),
-              h('input', {
-                ref: specInputRef,
-                type: 'file',
-                accept: '.md,text/markdown',
-                hidden: true,
-                disabled: running || busy,
-                onChange: selectSpec,
-              }),
+            startReady && setupOpen && !running && h('div', { className: 'sl-inline sl-inline--between' },
+              h('span', null),
+              h(UiButton, {
+                size: 'sm',
+                variant: 'ghost',
+                onClick: () => setSetupOpen(false),
+              }, t('collapseSetup')),
             ),
           ),
+
+          h('input', {
+            ref: specInputRef,
+            type: 'file',
+            accept: '.md,text/markdown',
+            hidden: true,
+            disabled: running || busy,
+            onChange: selectSpec,
+          }),
 
           h('div', { className: 'sl-hero-bar' },
             h(UiButton, {
@@ -1313,19 +1495,19 @@ window.__ModuleLoader__.load({
                   setStopping(false);
                 }
               } : () => perform(async () => setStatus(await request('start', {
-                ...spec,
+                ...(spec ? spec : {}),
                 mode,
                 harnessSelection: selectionRef.current,
               }))),
             }, running ? (stopping || status?.phase === 'stopping' ? t('stoppingBtn') : t('stop')) : t('start')),
-            h('p', { className: 'sl-note' }, t(running ? 'finishOne' : (startHint || 'dataUse'))),
+            (running || startHint) && h('p', { className: 'sl-note' }, t(running ? 'finishOne' : startHint)),
           ),
 
-          h('section', { className: `sl-surface${(error || status?.error || offline) ? ' sl-surface--error' : ''}` },
+          h('section', { className: `sl-surface${surfaceModifier}` },
             h('div', { className: 'sl-surface__head' },
-              h('span', { className: 'sl-ready-row__label' }, t(offline ? 'offline' : (status?.phase ?? 'idle'))),
-              (status?.specName || status?.activeModel?.model) && h('span', { className: 'sl-surface__meta' },
-                [status?.specName, status?.activeModel?.model].filter(Boolean).join(' · ')),
+              h('span', { className: 'sl-ready-row__label' },
+                t(phaseKey(status?.phase ?? 'idle', offline, status?.reviewStop))),
+              surfaceMeta && h('span', { className: 'sl-surface__meta' }, surfaceMeta),
             ),
             h('div', { className: 'sl-metrics' },
               h('div', { className: 'sl-metric' },
@@ -1337,23 +1519,27 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'sl-metric__label' }, t('lastScore')),
               ),
               h('div', { className: 'sl-metric' },
-                h('span', { className: 'sl-metric__value' }, status?.lastConfidence == null ? '—' : Number(status.lastConfidence).toFixed(2)),
+                h('span', { className: 'sl-metric__value' }, confidenceDisplay),
                 h('span', { className: 'sl-metric__label' }, t('confidence')),
               ),
             ),
             status && (status.lastBlanks?.length > 0 || status.lastReason) && h('div', { className: 'sl-decision' },
               status.lastBlanks?.length > 0 && h('div', { className: 'sl-blank-pills' },
-                h('strong', null, t('blanks'), ':'),
+                h('span', { className: 'sl-note' }, `${t('blanks')}:`),
                 status.lastBlanks.map(blank => h('span', { key: blank.id, className: 'sl-pill' }, `${blank.id}: ${blank.score}`)),
               ),
-              status.lastReason && h('p', { className: 'sl-note' }, h('strong', null, t('reason'), ': '), status.lastReason),
+              status.lastReason && h('p', { className: 'sl-note' }, `${t('reason')}: ${status.lastReason}`),
             ),
-            (error || status?.error || offline) && h('p', { className: 'sl-note sl-note--error', role: 'alert' },
-              error || (offline ? t('offline') : status?.error)),
+            (error || status?.error || offline) && h('p', {
+              className: isReviewPause ? 'sl-note sl-note--warn' : 'sl-note sl-note--error',
+              role: 'alert',
+            }, error || (offline ? t('offline') : status?.error)),
+            isReviewPause && h('p', { className: 'sl-note' }, t('reviewResumeHint')),
+            status?.previewAvailable && preview && h('img', { className: 'sl-preview', alt: t('image'), src: preview }),
             status?.previewAvailable && h('div', { className: 'sl-inline' },
               h(UiButton, {
                 size: 'sm',
-                variant: 'outline',
+                variant: 'ghost',
                 disabled: busy,
                 onClick: () => {
                   if (preview) setPreview(null);
@@ -1361,23 +1547,24 @@ window.__ModuleLoader__.load({
                 },
               }, t(preview ? 'hide' : 'preview')),
             ),
-            status?.previewAvailable && preview && h('img', { className: 'sl-preview', alt: t('image'), src: preview }),
             !running && !offline && status?.blockedPaperKey && h('div', { className: 'sl-blocked' },
-              h('div', { className: 'sl-inline' },
-                h('strong', { className: 'sl-note' }, t('blockedPaper')),
-                h('code', { className: 'sl-code sl-note', title: status.blockedPaperKey }, shortHash(status.blockedPaperKey)),
+              h('div', { className: 'sl-inline sl-inline--between' },
+                h('div', { className: 'sl-inline' },
+                  h('span', { className: 'sl-note sl-note--warn' }, t('blockedPaper')),
+                  h('code', { className: 'sl-code sl-note', title: status.blockedPaperKey }, shortHash(status.blockedPaperKey)),
+                ),
+                h(UiButton, {
+                  size: 'sm',
+                  variant: 'outline',
+                  disabled: busy,
+                  onClick: () => void releaseClaim(status.blockedPaperKey),
+                }, t('releaseThis')),
               ),
               h('p', { className: 'sl-note' }, t('releaseWarn')),
-              h('div', null, h(UiButton, {
-                size: 'sm',
-                variant: 'outline',
-                disabled: busy,
-                onClick: () => void releaseClaim(status.blockedPaperKey),
-              }, t('releaseThis'))),
             ),
           ),
 
-          status && !running && !offline && h('details', {
+          status && !running && !offline && (status.blockedPaperKey || claimsOpen) && h('details', {
             className: 'sl-details',
             open: claimsOpen,
             onToggle: event => {
@@ -1400,36 +1587,6 @@ window.__ModuleLoader__.load({
               t,
             }),
           )),
-
-          h('details', { className: 'sl-details' },
-            h('summary', null, t('detailsTitle')),
-            h('div', { className: 'sl-details__body' },
-              h('div', { className: 'sl-grid' },
-                h('div', { className: 'sl-kv' },
-                  h('span', { className: 'sl-kv__k' }, t('bridgeLabel')),
-                  h('span', { className: 'sl-kv__v' }, status?.bridgeListening ? t('bridgeListening') : t('bridgeStopped')),
-                ),
-                h('div', { className: 'sl-kv' },
-                  h('span', { className: 'sl-kv__k' }, t('thresholdLabel')),
-                  h('span', { className: 'sl-kv__v' },
-                    status?.settings?.confidenceOverride != null
-                      ? Number(status.settings.confidenceOverride).toFixed(2)
-                      : t('followSpecThreshold')),
-                ),
-                h('div', { className: 'sl-kv' },
-                  h('span', { className: 'sl-kv__k' }, t('settingsSource')),
-                  h('span', { className: 'sl-kv__v' },
-                    mode === 'api' ? t('sourceApi') : sourceLabel(harnessTarget?.source, t)),
-                ),
-                h('div', { className: 'sl-kv' },
-                  h('span', { className: 'sl-kv__k' }, t('previewPolicyLabel')),
-                  h('span', { className: 'sl-kv__v' },
-                    t(status?.settings?.keepFlaggedPreview === false ? 'disabledLabel' : 'enabledLabel')),
-                ),
-              ),
-              h('p', { className: 'sl-note' }, t('accountFiles')),
-            ),
-          ),
         ),
       );
     }
@@ -1445,8 +1602,6 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('');
       const [savedNote, setSavedNote] = useState('');
       const [key, setKey] = useState('');
-      const [pairing, setPairing] = useState('');
-      const [copied, setCopied] = useState(false);
       const [claims, setClaims] = useState(null);
       const [draft, setDraft] = useState({
         defaultMode: 'harness',
@@ -1518,6 +1673,7 @@ window.__ModuleLoader__.load({
       const running = status?.active === true;
       const harnessTarget = status?.harnessModel ?? null;
       const browserConnected = !offline && status?.readyTabs === 1;
+      const tabAttached = !offline && Boolean(status?.connected);
 
       return h('div', { className: 'sl-settings', 'data-testid': 'suhuang-lite-settings' },
         h('style', null, css),
@@ -1557,9 +1713,11 @@ window.__ModuleLoader__.load({
               h('span', { className: 'sl-kv__v' }, status?.bridgeListening ? t('bridgeListening') : t('bridgeStopped')),
             ),
             h('div', { className: 'sl-kv' },
-              h('span', { className: 'sl-kv__k' }, t(browserConnected ? 'connected' : 'disconnected')),
+              h('span', { className: 'sl-kv__k' }, t(browserConnected ? 'connected' : tabAttached ? 'tabConnectedWaiting' : 'disconnected')),
               h('span', { className: 'sl-kv__v' },
-                status?.readyTabs > 1 ? t('multiple') : t(browserConnected ? 'tabReadyDetail' : 'disconnected')),
+                status?.readyTabs > 1
+                  ? t('multiple')
+                  : t(browserConnected ? 'tabReadyDetail' : tabAttached ? 'tabWaitingReadyDetail' : 'disconnected')),
             ),
           ),
         ),
@@ -1748,27 +1906,6 @@ window.__ModuleLoader__.load({
 
         h('div', { className: 'sl-settings__group' },
           h('h2', { className: 'sl-settings__group-title' }, t('settingsChromeTitle')),
-          h('div', { className: 'sl-inline' },
-            h(UiButton, {
-              size: 'sm',
-              variant: 'outline',
-              disabled: busy || offline,
-              onClick: () => runOp(async () => {
-                const { token } = await request('pair');
-                setCopied(false);
-                try { await copyToClipboard(token); setPairing(''); setCopied(true); }
-                catch { setPairing(token); }
-              }),
-            }, t(copied ? 'copied' : 'pair')),
-            (copied || pairing) && h('span', { className: 'sl-note', role: 'status' }, t(copied ? 'copied' : 'codeVisible')),
-          ),
-          pairing && h('input', {
-            className: 'sl-input sl-code',
-            'aria-label': t('code'),
-            value: pairing,
-            readOnly: true,
-            onFocus: event => event.target.select(),
-          }),
           h('p', { className: 'sl-note' }, t('settingsChromeGuide')),
         ),
 

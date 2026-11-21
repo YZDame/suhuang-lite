@@ -4,6 +4,7 @@
   "description": "连接本机苏黄并在当前智学网阅卷标签页提交评分。",
   "version": "0.1.0",
   "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1L8qnpjiFMI84xaPDdG57n/yRU8WWh9fuAodqJq3OLayxv8nWVAQ0beqt0ANMwzDfKE/AOpUZQrowrtWBC5TOAsBkxgOESG96Jd9RQUX5Yt9PtxliSoujRzzqgHrJntx/Lk84C/+m4YFI+gc7juM98B3SJNS499PBSnpyTOUGPZIpD96OfnxG/wylLKVhomr+XLqlJz/TpYkyTmbFeXQjwTHxwAYH6fplGCUUwA8GsQxaOM05hWOWK6cDKYhGLzpiP1+z4bXzkwVpyvclO9U8LsWkNvZmqxGXlDzIJzdIlXzmaTLF4y14N9HWzukBCL3OMUsuiu8Flb7WsfEfEF/nQIDAQAB",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

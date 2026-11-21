@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-const EXECUTOR_TTL = 42_000;
+const EXECUTOR_TTL = 90_000;
 const SUBMIT_TIMEOUT = 28_000;
 const ACTIVE_PHASES = new Set(['capture', 'grading', 'ready', 'submitting', 'stopping']);
 export const PAPER_KEY = /^[a-f0-9]{64}$/;
@@ -70,12 +70,18 @@ export class RunController {
   status() {
     this.sweep();
     const run = this.run;
+    const active = Boolean(run && ACTIVE_PHASES.has(run.phase));
+    const elapsedEnd = active ? this.now() : (run?.endedAt ?? this.now());
+    const averageMs = run && run.completed > 0 && Number.isFinite(run.startedAt)
+      ? Math.max(1, Math.round((elapsedEnd - run.startedAt) / run.completed))
+      : null;
     return {
       connected: this.executors.size > 0,
       readyTabs: [...this.executors.values()].filter(executor => executor.ready).length,
       phase: run?.phase ?? 'idle',
-      active: Boolean(run && ACTIVE_PHASES.has(run.phase)),
+      active,
       completed: run?.completed ?? 0,
+      averageMs,
       specName: run?.specName ?? null,
       lastScore: run?.lastDecision?.score ?? null,
       lastConfidence: run?.lastDecision?.confidence ?? null,
@@ -83,6 +89,7 @@ export class RunController {
       lastBlanks: run?.lastDecision ? run.lastDecision.blanks.map(blank => ({ ...blank })) : null,
       blockedPaperKey: run?.blockedPaperKey ?? null,
       activeModel: run?.activeModel ?? null,
+      reviewStop: Boolean(run?.reviewStop),
       error: run?.error ?? null,
       previewAvailable: Boolean(run?.imageData),
     };
@@ -117,6 +124,9 @@ export class RunController {
       activeModel,
       phase: 'capture',
       completed: 0,
+      startedAt: this.now(),
+      endedAt: null,
+      reviewStop: false,
     };
     return this.status();
   }
@@ -135,7 +145,7 @@ export class RunController {
     this.executors.clear();
   }
 
-  finish(run, phase, error = null, { preserveImage = false } = {}) {
+  finish(run, phase, error = null, { preserveImage = false, reviewStop = false } = {}) {
     run.abort?.abort();
     run.abort = undefined;
     run.decision = null;
@@ -143,6 +153,8 @@ export class RunController {
     if (!preserveImage) run.imageData = null;
     run.phase = phase;
     run.error = error;
+    run.reviewStop = Boolean(reviewStop);
+    run.endedAt = this.now();
   }
 
   handleBridge(body) {
@@ -253,7 +265,7 @@ export class RunController {
               `置信度 ${decision.confidence.toFixed(2)}`,
             ];
         if (reason) parts.push(`理由：${reason}`);
-        this.finish(run, 'error', `${parts.join('；')}。`, { preserveImage });
+        this.finish(run, 'error', `${parts.join('；')}。`, { preserveImage, reviewStop: true });
         return;
       }
       run.decision = { id: randomUUID(), paperKey, score: decision.score, blanks };

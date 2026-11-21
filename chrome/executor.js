@@ -37,14 +37,27 @@ export function createExecutor({ load, save, page, request, now = Date.now, newI
     return state;
   }
 
-  async function attach(tabId, token) {
-    if (!hexKey(token)) return { ok: false, error: 'invalid_token' };
+  async function attach(tabId) {
     const current = await load();
-    if (current?.tabId === tabId && current.token === token) {
-      return { ok: true, phase: current.phase, pageReady: current.pageReady === true };
+    if (current?.tabId === tabId) {
+      if (current.pending || activePhases.has(current.phase)) {
+        return { ok: true, phase: current.phase, pageReady: current.pageReady === true };
+      }
+      try {
+        const state = await poll(current, current.pageReady === true);
+        current.phase = state.phase;
+        current.runId = state.runId;
+        current.offline = false;
+        await save(current);
+        return { ok: true, phase: current.phase, pageReady: current.pageReady === true };
+      } catch {
+        current.offline = true;
+        await save(current);
+        return { ok: false, error: 'bridge_failure' };
+      }
     }
     if (current?.pending || activePhases.has(current?.phase)) return { ok: false, error: 'attachment_busy' };
-    const attachment = { tabId, token, executorId: newId(), phase: 'idle', runId: null, pageReady: false };
+    const attachment = { tabId, executorId: newId(), phase: 'idle', runId: null, pageReady: false };
     try {
       const state = await poll(attachment, false);
       if (current) {

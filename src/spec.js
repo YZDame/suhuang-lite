@@ -139,6 +139,10 @@ export function parseSpec(markdown) {
   const subject = text(field(metadata, 'subject'), 'Spec subject');
   const type = text(field(metadata, 'type', 'question_type', 'questionType'), 'Spec type').toLowerCase();
   if (type !== 'single' && type !== 'fill_blank') throw new Error('Spec type must be single or fill_blank');
+  const blankMode = field(metadata, 'fill_blank_mode', 'fillBlankMode') ?? 'points';
+  if (!['points', 'binary'].includes(blankMode) || (type !== 'fill_blank' && blankMode !== 'points')) {
+    throw new Error('Spec fill_blank_mode must be points or binary (fill_blank only)');
+  }
   const scoreStep = parseScoreStep(field(metadata, 'score_step', 'scoreStep'));
   const maxScore = specScore(field(metadata, 'maxScore', 'max_score'), 'Spec maxScore', scoreStep, { positive: true });
   const content = field(metadata, 'content');
@@ -184,7 +188,7 @@ export function parseSpec(markdown) {
   const markers = list(field(metadata, 'review_reason_markers', 'reviewReasonMarkers'), 'Spec review reason markers');
 
   return Object.freeze({
-    id, subject, type, scoreStep, maxScore, answer, bodyMarkdown,
+    id, subject, type, blankMode, scoreStep, maxScore, answer, bodyMarkdown,
     content: content == null || content === '' ? bodyMarkdown : text(content, 'Spec content'),
     blanks: Object.freeze(blanks),
     criteria: Object.freeze(criteria),
@@ -212,6 +216,20 @@ export function buildGradingPrompt(spec) {
   }
   if (spec.ignoreRules.length) parts.push(`## 判分说明\n${spec.ignoreRules.map((rule) => `- ${rule}`).join('\n')}`);
   if (spec.bodyMarkdown) parts.push(`## Spec 正文\n按正文解释评分规则。分值范围以题目和空位满分为准。\n${spec.bodyMarkdown}`);
+
+  if (spec.type === 'fill_blank' && spec.blankMode === 'binary') {
+    const ids = spec.blanks.map(({ id, description }) =>
+      '- ' + JSON.stringify(id) + (description ? '：' + description : ''));
+    parts.push('## 空位（顺序与参考答案一致）\n' + ids.join('\n'));
+    parts.push([
+      '本题采用全对全错判分。不计算或输出任何分数；逐空判断是否完整满足教师给出的正确答案及等价形式要求。',
+      '每个指定 blank_id 恰好出现一次。verdict 仅允许 correct（正确）、incorrect（确定错误或空白）、uncertain（字迹不清、证据不足或规则有歧义）。不得把无法识别当成错误。',
+      'confidence 为 0 到 1 的整体判断把握；reason 可省略，最多一句话。只输出一个 JSON 对象，不输出学生原文或额外字段。',
+      JSON.stringify({ version: 'binary-v1', confidence: 0, reason: '一句话判定依据',
+        results: spec.blanks.map(({ id }) => ({ blank_id: id, verdict: 'uncertain' })) }),
+    ].join('\n'));
+    return parts.join('\n\n');
+  }
 
   const example = { suggested_score: 0, confidence: 0, reason: '一句话说明判分依据' };
   if (spec.type === 'fill_blank') {
@@ -281,11 +299,53 @@ function decisionScore(value, max, name, scoreStep = 1) {
   return value === 0 ? 0 : value;
 }
 
+function requireAllowedKeys(object, keys) {
+  if (Object.keys(object).some(key => !keys.includes(key))) {
+    throw new Error('Unexpected binary decision field');
+  }
+}
+
+function parseBinaryDecision(raw, spec) {
+  requireAllowedKeys(raw, ['version', 'confidence', 'reason', 'results']);
+  if (raw.version !== 'binary-v1') throw new Error('Invalid binary decision version');
+  const certainty = confidence(raw.confidence, 'Grade confidence');
+  const reason = Object.hasOwn(raw, 'reason') ? raw.reason : '';
+  if (typeof reason !== 'string' || reason.trim().length > 1000) throw new Error('Invalid binary decision reason');
+  if (!Array.isArray(raw.results) || raw.results.length !== spec.blanks.length) {
+    throw new Error('Binary result count does not match Spec');
+  }
+  const expected = new Set(spec.blanks.map(({ id }) => id));
+  const actual = new Map();
+  for (const item of raw.results) {
+    if (!isMapping(item)) throw new Error('Binary result must be an object');
+    requireAllowedKeys(item, ['blank_id', 'verdict']);
+    const id = item.blank_id;
+    if (typeof id !== 'string' || !expected.has(id) || actual.has(id)) {
+      throw new Error('Binary result IDs do not match Spec');
+    }
+    if (!['correct', 'incorrect', 'uncertain'].includes(item.verdict)) throw new Error('Invalid binary verdict');
+    actual.set(id, item.verdict);
+  }
+  const uncertain = spec.blanks.filter(({ id }) => actual.get(id) === 'uncertain');
+  if (uncertain.length) {
+    return { score: null, blanks: [], confidence: certainty, reason: reason.trim(),
+      reviewRequired: true, uncertainBlankIds: uncertain.map(({ id }) => id) };
+  }
+  const blanks = spec.blanks.map(({ id, maxScore }) => ({
+    id, score: actual.get(id) === 'correct' ? maxScore : 0,
+  }));
+  return { score: blanks.reduce((sum, blank) => sum + toHalves(blank.score), 0) / 2,
+    blanks, confidence: certainty, reason: reason.trim() };
+}
+
 /** Validate current vision decisions and the legacy total_score alias without clamping grades. */
 export function parseGradeDecision(modelText, spec) {
   const scoreStep = spec.scoreStep ?? 1;
   const raw = parseDecisionObject(modelText);
   if (Object.hasOwn(raw, 'is_mock') && raw.is_mock !== false) throw new Error('Mock grade decisions are invalid');
+  if (spec.type === 'fill_blank' && spec.blankMode === 'binary') {
+    return parseBinaryDecision(raw, spec);
+  }
   const score = decisionScore(field(raw, 'suggested_score', 'total_score'), spec.maxScore, 'Grade total', scoreStep);
   if (Object.hasOwn(raw, 'total_score') && raw.total_score !== score) throw new Error('Conflicting grade totals');
   const certainty = confidence(raw.confidence, 'Grade confidence');

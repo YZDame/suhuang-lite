@@ -253,6 +253,13 @@ export class RunController {
       const decision = await run.grade({ spec: run.spec, image, signal: abort.signal });
       if (this.run !== run || run.abort !== abort || abort.signal.aborted) return;
       run.abort = undefined;
+      if (decision.reviewRequired === true) {
+        const ids = decision.uncertainBlankIds.join('、');
+        this.finish(run, 'error', `第 ${ids} 空无法确定，请人工复核当前答卷。`, {
+          preserveImage: run.keepFlaggedPreview !== false, reviewStop: true,
+        });
+        return;
+      }
       const reason = typeof decision.reason === 'string' ? decision.reason : '';
       const blanks = Array.isArray(decision.blanks) ? decision.blanks.map(({ id, score }) => ({ id, score })) : [];
       const summary = {

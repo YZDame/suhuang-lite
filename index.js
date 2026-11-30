@@ -2,10 +2,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BRIDGE_PORT, UI_PATH, createBridgeServer, createUiHandler } from './src/http.js';
 import { openLocalState } from './src/local-state.js';
-import { createOfficialSession } from './src/official-session.js';
+import { createLicense } from './src/license.js';
+import { registerSkills } from './src/skills.js';
 import {
-  OFFICIAL_API_BASE,
-  OFFICIAL_PORTAL_URL,
   clearApiKey,
   describeModels,
   prepareGrader,
@@ -47,7 +46,7 @@ function summarizeSpec(spec, specName) {
 
 export function createRuntime({ directory, credentials, account = () => undefined, fetchImpl, retryDelayMs }) {
   const state = openLocalState(directory);
-  const session = createOfficialSession({ credentials, fetchImpl, state });
+  const license = createLicense({ credentials, fetchImpl });
   const controller = new RunController(state);
   const bridge = createBridgeServer({ handler: body => controller.handleBridge(body) });
   let listenerError = null;
@@ -71,7 +70,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
 
   async function status(selection) {
     const models = await describeModels({ credentials, account: account(), selection });
-    const accountState = await session.view();
+    const licenseState = await license.view();
     return {
       ...controller.status(),
       bridgeListening: bridge.listening,
@@ -81,11 +80,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
       customApi: state.getCustomApiConfig(),
       savedSpec: savedSpecSummary(),
       ...models,
-      account: {
-        ...accountState,
-        portalUrl: OFFICIAL_PORTAL_URL,
-        apiBase: OFFICIAL_API_BASE,
-      },
+      license: licenseState,
     };
   }
 
@@ -138,25 +133,18 @@ export function createRuntime({ directory, credentials, account = () => undefine
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
         await clearApiKey(credentials);
         return status(selection);
-      case 'account-login': {
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再切换账号。');
+      case 'license-activate':
+      case 'license-clear':
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改激活状态。');
         startVersion += 1;
-        await session.signIn(body.username, body.password);
+        if (body.action === 'license-activate') await license.activate(body.code);
+        else await license.clear();
         return status(selection);
-      }
-      case 'account-refresh':
-        await session.refresh();
+      case 'license-refresh':
+        await license.refresh();
         return status(selection);
-      case 'account-logout':
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再退出账号。');
-        startVersion += 1;
-        await session.signOut();
-        return status(selection);
-      case 'toggle-pro':
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再切换 Pro 模式。');
-        startVersion += 1;
-        await session.setProEnabled(body.enabled);
-        return status(selection);
+      case 'stats':
+        return { format: 'suhuang-lite-stats-v1', runs: state.listRunStats() };
       case 'save-custom-api': {
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改自定义 API 设置。');
         try {
@@ -183,7 +171,8 @@ export function createRuntime({ directory, credentials, account = () => undefine
         state.saveLastSpec({ specName: specInput.specName, specText: specInput.specText });
         const settings = state.getSettings();
         const mode = body.mode ?? settings.defaultMode ?? 'harness';
-        await session.authorize(mode);
+        if (mode === 'official') throw new RequestError(403, 'API 按量计费暂未开通。');
+        await license.authorize();
         const grade = await prepareGrader({
           credentials,
           account: account(),
@@ -230,6 +219,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
 }
 
 export function apply(ctx) {
+  ctx.inject(['skills'], registerSkills);
   let llmServices;
   let defaultModelService;
   let deepseekAccountService;

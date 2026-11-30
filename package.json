@@ -1,7 +1,7 @@
 {
   "name": "dsh-suhuang-lite",
-  "version": "0.1.0",
-  "description": "Local Zhixue grading with DeepSeek Flash in DeepSeek Harness",
+  "version": "0.2.0",
+  "description": "Suhuang Lite grading, Pro activation and bundled grading skills for DeepSeek Harness",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,9 +20,21 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "src/", "locale/", "examples/", "icon.svg", "cordis.patch.yml", "README.md"],
+  "files": [
+    "index.js",
+    "client.js",
+    "src/",
+    "locale/",
+    "examples/",
+    "skills/",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "inject": [
@@ -34,10 +46,21 @@
       ]
     }
   },
-  "engines": { "node": ">=22.13.0", "dsh": ">=0.2.2-rc.5" },
+  "engines": {
+    "node": ">=22.13.0",
+    "dsh": ">=0.2.2-rc.5"
+  },
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check src/http.js && node --check src/local-state.js && node --check src/model.js && node --check src/official-session.js && node --check src/run.js && node --check src/spec.js && node --check chrome/background.js && node --check chrome/bridge.js && node --check chrome/content.js && node --check chrome/executor.js && node --check chrome/popup.js && node --check chrome/zhixue.js",
+    "check": "node --check index.js && node --check client.js && node --check src/http.js && node --check src/local-state.js && node --check src/model.js && node --check src/license.js && node --check src/skills.js && node --check skills/suhuang-spec/validate.mjs && node --check src/run.js && node --check src/spec.js && node --check chrome/background.js && node --check chrome/bridge.js && node --check chrome/content.js && node --check chrome/executor.js && node --check chrome/popup.js && node --check chrome/zhixue.js",
     "test": "node --test"
   },
-  "dependencies": { "yaml": "^2.8.4" }
+  "dependencies": {
+    "yaml": "^2.8.4"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "suhuang",
+    "grading"
+  ]
 }

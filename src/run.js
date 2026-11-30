@@ -42,6 +42,19 @@ export function validateImage(dataUrl) {
   return { dataUrl, mediaType, bytes };
 }
 
+function runReport(run) {
+  return {
+    runId: run.id, questionId: run.spec.id, type: run.spec.type, maxScore: run.spec.maxScore,
+    startedAt: run.startedAt, endedAt: run.endedAt, phase: run.phase, submitted: run.completed,
+    reviewStop: run.reviewStop,
+    scores: [...run.scores].sort(([a], [b]) => a - b).map(([score, count]) => ({ score, count })),
+    confidence: { count: run.confidenceCount, sum: run.confidenceSum },
+    blanks: (run.spec.blanks ?? []).map(({ id, maxScore }) => ({
+      id, maxScore, total: run.blankTotals.get(id) ?? 0,
+    })),
+  };
+}
+
 export class RunController {
   constructor(journal, { now = Date.now } = {}) {
     this.journal = journal;
@@ -124,6 +137,10 @@ export class RunController {
       activeModel,
       phase: 'capture',
       completed: 0,
+      scores: new Map(),
+      confidenceCount: 0,
+      confidenceSum: 0,
+      blankTotals: new Map(),
       startedAt: this.now(),
       endedAt: null,
       reviewStop: false,
@@ -155,6 +172,7 @@ export class RunController {
     run.error = error;
     run.reviewStop = Boolean(reviewStop);
     run.endedAt = this.now();
+    this.journal.saveRunStats?.(runReport(run));
   }
 
   handleBridge(body) {
@@ -300,15 +318,30 @@ export class RunController {
     if (ended !== true && (typeof nextPaperKey !== 'string' || !PAPER_KEY.test(nextPaperKey) || nextPaperKey === paperKey)) {
       throw new RequestError(422, '需要验证已翻到下一份答卷或队列已结束。');
     }
-    this.journal.confirm(paperKey);
-    run.completed += 1;
-    run.lastDecision = run.pendingDecision ?? {
-      score: decision.score,
-      confidence: null,
-      reason: '',
-      blanks: decision.blanks.map(({ id, score }) => ({ id, score })),
-      paperKey,
+    const totals = {
+      completed: run.completed + 1,
+      lastDecision: run.pendingDecision ?? {
+        score: decision.score,
+        confidence: null,
+        reason: '',
+        blanks: decision.blanks.map(({ id, score }) => ({ id, score })),
+        paperKey,
+      },
+      scores: new Map(run.scores),
+      confidenceCount: run.confidenceCount,
+      confidenceSum: run.confidenceSum,
+      blankTotals: new Map(run.blankTotals),
     };
+    totals.scores.set(decision.score, (totals.scores.get(decision.score) ?? 0) + 1);
+    if (Number.isFinite(totals.lastDecision.confidence)) {
+      totals.confidenceCount += 1;
+      totals.confidenceSum += totals.lastDecision.confidence;
+    }
+    for (const { id, score } of decision.blanks) {
+      totals.blankTotals.set(id, (totals.blankTotals.get(id) ?? 0) + score);
+    }
+    this.journal.confirm(paperKey, runReport({ ...run, ...totals }));
+    Object.assign(run, totals);
     run.blockedPaperKey = null;
     run.decision = null;
     run.pendingDecision = null;

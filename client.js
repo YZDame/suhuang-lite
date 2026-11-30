@@ -51,9 +51,8 @@ window.__ModuleLoader__.load({
         stepUnit: '步长',
         model: '模型连接',
         officialChannel: '官方通道',
-        officialPaygTag: '按量计费',
-        officialBalancePrefix: '余额',
-        officialNeedLogin: '请先在设置中登录账号并充值',
+        officialPaygTag: '未激活',
+        officialNeedLogin: '请在设置中填入激活码，启用 Pro 模型。',
         api: 'API Key',
         harness: 'Harness 模型',
         apiFull: '自填 DeepSeek API Key',
@@ -80,7 +79,7 @@ window.__ModuleLoader__.load({
         needPageReady: '请先在智学网进入具体题目批改画面。',
         needSpec: '请先选择当前题目的评分细则。',
         needModel: '请先在设置中完成 Pro 模型配置。',
-        needOfficialLogin: '请先在设置中登录苏黄账号。',
+        needOfficialLogin: '请在苏黄共阅设置中激活 Pro。',
         finishOne: '停止时，已进入提交阶段的一份会先收尾。',
         dataUse: '启动后将自动读取答题卡、评分并点击一次智学网提交。',
         count: '已评',
@@ -118,25 +117,15 @@ window.__ModuleLoader__.load({
         requestError: '本机阅卷操作失败。',
         settingsConsoleUnavailable: '无法打开阅卷面板，请从左侧边栏进入。',
         settingsActiveHint: '阅卷进行中，请先停止阅卷再更改账号或 Pro 配置。',
-        accountDefaultName: '苏黄阅卷用户',
-        accountGuestTitle: '未登录账号',
-        accountGuestSub: '使用苏黄共阅官网账号登录，查询余额和 Pro 资格。',
-        accountMoreInfo: '更多账号信息 ↗',
-        accountUsername: '用户名',
-        accountPassword: '密码',
-        accountLoginBtn: '登录',
-        accountRegister: '注册账号 ↗',
-        accountLogoutBtn: '退出',
-        balanceLabel: '充值余额',
-        balanceMore: '更多',
-        balanceQueryUsage: '刷新余额与 Pro',
-        balanceRecharge: '充值',
+        proRefreshStatus: '刷新 Pro 状态',
+        licenseCode: 'Suhuang Pro 激活码',
+        licenseActivate: '激活',
+        licenseDeactivate: '解除本机激活',
+        exportStats: '导出统计 JSON',
         proCardTitle: 'Suhuang Pro（自定义模型）',
-        proCardLockedSub: '在官网开通 Suhuang Pro 后，用同一账号登录即可切换 DeepSeek Harness 模型或自定义 API。',
-        proCardUnlockedSub: '账号已具备 Pro 资格，可随时开启或关闭自定义模型模式。',
-        proActiveSub: '已开启。下方可选择使用 DeepSeek Harness 模型或自定义 API 接入。',
-        proLockedLink: '官网开通 ↗',
-        proSwitchAria: '开启或关闭 Pro 模式',
+        proCardLockedSub: '填写 Dodo Payments 邮件中的激活码，启用 Harness 模型或自定义 API。',
+        proActiveSub: '已激活。请选择 DeepSeek Harness 模型或自定义 API。',
+        proLockedLink: '购买激活码 ↗',
         proModeSourceLabel: '模型通道',
         proModeHarnessOption: 'DeepSeek Harness 模型',
         proModeApiOption: '自定义 API Key',
@@ -146,12 +135,10 @@ window.__ModuleLoader__.load({
         customApiKeySavedPlaceholder: '已配置密钥（留空保持不变，输入新密钥可覆盖）',
         customApiSaveBtn: '保存配置',
         customApiSavedHint: '自定义 API 配置已保存',
-        proUnlockedBadge: 'Pro',
         docsLink: '使用说明 ↗',
         specGuideLink: '细则样例 ↗',
         extensionGuideLink: '连接指引 ↗',
         supportLink: '问题反馈 ↗',
-        accountLoginWebsite: '前往官网登录 ↗',
         helpCardTitle: '使用帮助与文档',
         helpCardSub: '查看安装步骤、评分细则样例、常见问题与联系支持。',
       },
@@ -189,9 +176,8 @@ window.__ModuleLoader__.load({
         stepUnit: 'step',
         model: 'Model connection',
         officialChannel: 'Suhuang Official',
-        officialPaygTag: 'Pay-as-you-go',
-        officialBalancePrefix: 'Balance',
-        officialNeedLogin: 'Sign in and top up in Settings first',
+        officialPaygTag: 'Not activated',
+        officialNeedLogin: 'Official API access is unavailable. Sign in and enable Pro in Settings.',
         api: 'Custom API',
         harness: 'Harness model',
         apiFull: 'Use a DeepSeek API key',
@@ -218,7 +204,7 @@ window.__ModuleLoader__.load({
         needPageReady: 'Open a question grading screen in the connected Zhixue tab first.',
         needSpec: 'Select the marking rules (.md) for the current question.',
         needModel: 'Finish configuring your Pro model in Settings first.',
-        needOfficialLogin: 'Sign in to your Suhuang account in Settings first.',
+        needOfficialLogin: 'Sign in and enable Pro in Settings.',
         finishOne: 'A submission already in progress may finish before stopping.',
         dataUse: 'Starting captures answer images, scores with the selected model, and clicks Zhixue’s native submit once.',
         count: 'Graded',
@@ -256,25 +242,15 @@ window.__ModuleLoader__.load({
         requestError: 'The local grading operation failed.',
         settingsConsoleUnavailable: 'Unable to open the grading console. Open it from the left sidebar.',
         settingsActiveHint: 'Grading is running. Stop the run before changing account or Pro settings.',
-        accountDefaultName: 'Suhuang User',
-        accountGuestTitle: 'Not signed in',
-        accountGuestSub: 'Sign in with your Suhuang account to check your balance and Pro status.',
-        accountMoreInfo: 'More account info ↗',
-        accountUsername: 'Username',
-        accountPassword: 'Password',
-        accountLoginBtn: 'Sign in',
-        accountRegister: 'Create account ↗',
-        accountLogoutBtn: 'Sign out',
-        balanceLabel: 'Balance',
-        balanceMore: 'More',
-        balanceQueryUsage: 'Refresh balance and Pro',
-        balanceRecharge: 'Top up',
+        proRefreshStatus: 'Refresh Pro status',
+        licenseCode: 'Suhuang Pro activation code',
+        licenseActivate: 'Activate',
+        licenseDeactivate: 'Deactivate this installation',
+        exportStats: 'Export stats JSON',
         proCardTitle: 'Suhuang Pro (Custom Models)',
-        proCardLockedSub: 'Buy Suhuang Pro on the website and sign in with the same account to use Harness models or your own API.',
-        proCardUnlockedSub: 'Your account has Pro access. Toggle on to use custom models.',
-        proActiveSub: 'Enabled. Choose between DeepSeek Harness models or a custom API endpoint below.',
-        proLockedLink: 'Upgrade on website ↗',
-        proSwitchAria: 'Toggle Pro mode',
+        proCardLockedSub: 'Paste the activation code from Dodo Payments to use Harness models or your own API.',
+        proActiveSub: 'Activated. Choose DeepSeek Harness or a custom API below.',
+        proLockedLink: 'Buy an activation code ↗',
         proModeSourceLabel: 'Model source',
         proModeHarnessOption: 'DeepSeek Harness',
         proModeApiOption: 'Custom API Key',
@@ -284,12 +260,10 @@ window.__ModuleLoader__.load({
         customApiKeySavedPlaceholder: 'API key saved (leave blank to keep, or enter new key)',
         customApiSaveBtn: 'Save config',
         customApiSavedHint: 'Custom API configuration saved',
-        proUnlockedBadge: 'Pro',
         docsLink: 'User guide ↗',
         specGuideLink: 'Spec examples ↗',
         extensionGuideLink: 'Setup guide ↗',
         supportLink: 'Support ↗',
-        accountLoginWebsite: 'Sign in on website ↗',
         helpCardTitle: 'Help & documentation',
         helpCardSub: 'Installation guide, marking spec examples, FAQ, and support.',
       },
@@ -1239,7 +1213,7 @@ window.__ModuleLoader__.load({
       const specInputRef = useRef(null);
       const autoPreviewKeyRef = useRef(null);
 
-      const proUnlocked = Boolean(status?.account?.proUnlocked);
+      const proUnlocked = status?.license?.active === true;
       const mode = !proUnlocked
         ? 'official'
         : (status?.settings?.defaultMode === 'api' ? 'api' : 'harness');
@@ -1399,9 +1373,8 @@ window.__ModuleLoader__.load({
       const running = status?.active === true;
       const browserConnected = !offline && status?.readyTabs === 1;
       const tabAttached = !offline && Boolean(status?.connected);
-      const officialConnected = Boolean(status?.account?.connected);
       const modelReady = mode === 'official'
-        ? officialConnected
+        ? false
         : mode === 'api'
           ? Boolean(status?.apiKeySet)
           : status?.accountStatus === 'ready';
@@ -1445,9 +1418,7 @@ window.__ModuleLoader__.load({
 
       const modelRowStatus = offline ? 'idle' : modelReady ? 'ok' : 'warn';
       const modelRowDetail = mode === 'official'
-        ? (officialConnected
-            ? `${t('officialChannel')} · ${t('officialBalancePrefix')} ¥${status?.account?.balance?.toFixed(2) ?? '—'}`
-            : t('officialNeedLogin'))
+        ? t('officialNeedLogin')
         : mode === 'api'
           ? `${customModelName} · ${status?.apiKeySet ? t('keySet') : t('keyMissing')}`
           : harnessTarget?.available
@@ -1457,7 +1428,7 @@ window.__ModuleLoader__.load({
       const specRowStatus = hasSpec ? 'ok' : 'idle';
       const specRowDetail = activeSpec ? activeSpec.specName : t('noSpecSelected');
       const specMetaLine = formatSpecMeta(activeSpec, t);
-      const portalUrl = status?.account?.portalUrl || OFFICIAL_PORTAL_URL;
+      const portalUrl = OFFICIAL_PORTAL_URL;
       const showCollapsedSetup = startReady && (running || !setupOpen);
 
       const isReviewPause = !offline && !error && status?.phase === 'error' && Boolean(status?.reviewStop);
@@ -1763,8 +1734,7 @@ window.__ModuleLoader__.load({
       const [baseUrlInput, setBaseUrlInput] = useState('https://api.deepseek.com');
       const [modelIdInput, setModelIdInput] = useState('deepseek-flash');
       const [apiKeyInput, setApiKeyInput] = useState('');
-      const [accountUsername, setAccountUsername] = useState('');
-      const [accountPassword, setAccountPassword] = useState('');
+      const [code, setCode] = useState('');
       const customInitializedRef = useRef(false);
 
       const syncCustomFields = useCallback(st => {
@@ -1846,19 +1816,11 @@ window.__ModuleLoader__.load({
       }
 
       const running = status?.active === true;
-      const account = status?.account ?? null;
-      const loggedIn = Boolean(account?.connected);
-      const isPro = Boolean(account?.isPro);
-      const proEnabled = Boolean(account?.proEnabled);
-      const proUnlocked = Boolean(account?.proUnlocked);
+      const license = status?.license;
+      const proUnlocked = license?.active === true;
       const proMode = status?.settings?.defaultMode === 'api' ? 'api' : 'harness';
       const harnessTarget = status?.harnessModel ?? null;
-      const portalUrl = account?.portalUrl || OFFICIAL_PORTAL_URL;
-      const walletUrl = `${portalUrl}/account#balance`;
-      const displayName = loggedIn ? (account?.name || t('accountDefaultName')) : t('accountGuestTitle');
-      const displaySub = loggedIn ? (account?.syncError || portalUrl) : t('accountGuestSub');
-      const avatarChar = (displayName || 'S').trim().slice(0, 1).toUpperCase();
-      const balanceText = Number.isFinite(account?.balance) ? `¥${account.balance.toFixed(2)}` : '—';
+      const portalUrl = OFFICIAL_PORTAL_URL;
 
       return h('div', { className: 'sl-settings', 'data-testid': 'suhuang-lite-settings' },
         h('style', null, css),
@@ -1867,139 +1829,50 @@ window.__ModuleLoader__.load({
 
         h('section', { className: 'sl-dsh-card' },
           h('div', { className: 'sl-dsh-card__row' },
-            h('div', { className: 'sl-dsh-user' },
-              h('span', { className: 'sl-dsh-avatar', 'aria-hidden': true }, avatarChar),
-              h('div', { className: 'sl-dsh-user__meta' },
-                h('div', { className: 'sl-dsh-name' },
-                  h('span', null, displayName),
-                  isPro && h('span', { className: 'sl-pill' }, t('proUnlockedBadge')),
-                ),
-                h('span', { className: 'sl-dsh-sub' }, displaySub),
-              ),
+            h('div', { className: 'sl-dsh-user__meta' },
+              h('span', { className: 'sl-dsh-name' }, t('proCardTitle')),
+              h('span', { className: 'sl-dsh-sub' }, license?.syncError || t(proUnlocked ? 'proActiveSub' : 'proCardLockedSub')),
             ),
-            loggedIn ? h('div', { className: 'sl-inline' },
-              h('a', {
-                className: 'sl-dsh-link',
-                href: `${portalUrl}/account`,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-              }, t('accountMoreInfo')),
+            license?.stored ? h('div', { className: 'sl-inline' },
               h(UiButton, {
-                size: 'sm',
-                variant: 'ghost',
-                disabled: running || busy || offline,
+                size: 'sm', variant: 'ghost', disabled: busy || offline,
                 onClick: () => void runOp(async () => {
-                  setStatus(await request('account-logout', { harnessSelection: selectionRef.current }));
+                  setStatus(await request('license-refresh', { harnessSelection: selectionRef.current }));
                 }),
-              }, t('accountLogoutBtn')),
+              }, t('proRefreshStatus')),
+              h(UiButton, {
+                size: 'sm', variant: 'ghost', disabled: busy || offline || running,
+                onClick: () => void runOp(async () => {
+                  setStatus(await request('license-clear', { harnessSelection: selectionRef.current }));
+                }),
+              }, t('licenseDeactivate')),
             ) : h('a', {
               className: 'sl-dsh-link',
-              href: `${portalUrl}/register`,
+              href: portalUrl + '/pricing',
               target: '_blank',
               rel: 'noopener noreferrer',
-            }, t('accountRegister')),
+            }, t('proLockedLink')),
           ),
-          !loggedIn && h('form', {
+          !license?.stored && h('form', {
             className: 'sl-inline',
             onSubmit: event => {
               event.preventDefault();
-              if (running || busy || offline || !accountUsername.trim() || !accountPassword) return;
-              const password = accountPassword;
-              setAccountPassword('');
+              if (running || offline || busy || !code.trim()) return;
               void runOp(async () => {
-                setStatus(await request('account-login', {
-                  username: accountUsername,
-                  password,
-                  harnessSelection: selectionRef.current,
-                }));
+                const next = await request('license-activate', { code, harnessSelection: selectionRef.current });
+                setCode('');
+                setStatus(next);
               });
             },
           },
             h('input', {
-              type: 'text',
-              autoComplete: 'username',
-              'aria-label': t('accountUsername'),
-              placeholder: t('accountUsername'),
-              value: accountUsername,
-              onChange: event => setAccountUsername(event.target.value),
-              disabled: running || busy || offline,
+              className: 'sl-input', type: 'password', autoComplete: 'off', spellCheck: false,
+              'aria-label': t('licenseCode'), placeholder: t('licenseCode'), value: code, maxLength: 256,
+              disabled: !status || offline || running || busy,
+              onChange: event => setCode(event.target.value),
             }),
-            h('input', {
-              type: 'password',
-              autoComplete: 'current-password',
-              'aria-label': t('accountPassword'),
-              placeholder: t('accountPassword'),
-              value: accountPassword,
-              onChange: event => setAccountPassword(event.target.value),
-              disabled: running || busy || offline,
-            }),
-            h('button', {
-              type: 'submit', className: 'sl-dsh-pill sl-dsh-pill--dark',
-              disabled: running || busy || offline || !accountUsername.trim() || !accountPassword,
-            }, t('accountLoginBtn')),
-          ),
-        ),
-
-        h('section', { className: 'sl-dsh-card' },
-          h('div', { className: 'sl-dsh-card__row' },
-            h('span', { className: 'sl-dsh-name' }, t('balanceLabel')),
-            h('span', { className: 'sl-dsh-balance' }, balanceText),
-          ),
-          h('div', { className: 'sl-dsh-card__divider' }),
-          h('div', { className: 'sl-dsh-card__row' },
-            h('span', { className: 'sl-dsh-sub' }, t('balanceMore')),
-            h('div', { className: 'sl-inline' },
-              loggedIn ? h('button', {
-                type: 'button',
-                className: 'sl-dsh-pill',
-                disabled: busy || offline,
-                onClick: () => void runOp(async () => {
-                  setStatus(await request('account-refresh', { harnessSelection: selectionRef.current }));
-                }),
-              }, t('balanceQueryUsage')) : h('a', {
-                className: 'sl-dsh-pill',
-                href: `${portalUrl}/account`,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-              }, t('accountLoginWebsite')),
-              h('a', {
-                className: 'sl-dsh-pill sl-dsh-pill--dark',
-                href: walletUrl,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-              }, t('balanceRecharge')),
-            ),
-          ),
-        ),
-
-        h('section', { className: 'sl-dsh-card' },
-          h('div', { className: 'sl-dsh-card__row' },
-            h('div', { className: 'sl-dsh-user__meta' },
-              h('span', { className: 'sl-dsh-name' }, t('proCardTitle')),
-              h('span', { className: 'sl-dsh-sub' }, t(proUnlocked ? 'proActiveSub' : isPro ? 'proCardUnlockedSub' : 'proCardLockedSub')),
-            ),
-            h('div', { className: 'sl-inline' },
-              !isPro && h('a', {
-                className: 'sl-dsh-link',
-                href: `${portalUrl}/account#pro`,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-              }, t('proLockedLink')),
-              h('button', {
-                type: 'button',
-                role: 'switch',
-                className: 'sl-switch',
-                'aria-label': t('proSwitchAria'),
-                'aria-checked': proUnlocked ? 'true' : 'false',
-                disabled: !isPro || running || busy || offline,
-                onClick: () => void runOp(async () => {
-                  setStatus(await request('toggle-pro', {
-                    enabled: !proEnabled,
-                    harnessSelection: selectionRef.current,
-                  }));
-                }),
-              }, h('span', { className: 'sl-switch__thumb' })),
-            ),
+            h(UiButton, { type: 'submit', size: 'sm', disabled: !status || offline || running || busy || !code.trim() },
+              t('licenseActivate')),
           ),
 
           proUnlocked && h(React.Fragment, null,
@@ -2142,6 +2015,18 @@ window.__ModuleLoader__.load({
                 target: '_blank',
                 rel: 'noopener noreferrer',
               }, t('supportLink')),
+              h(UiButton, {
+                size: 'sm', variant: 'outline', disabled: busy || offline,
+                onClick: () => void runOp(async () => {
+                  const stats = await request('stats');
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(stats, null, 2)], { type: 'application/json' }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'suhuang-lite-stats.json';
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+                }),
+              }, t('exportStats')),
             ),
           ),
         ),

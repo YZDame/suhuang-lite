@@ -47,6 +47,11 @@ export function openLocalState(directory) {
       claimed_at INTEGER NOT NULL,
       confirmed_at INTEGER
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS run_stats (
+      run_id TEXT PRIMARY KEY,
+      started_at INTEGER NOT NULL,
+      report TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -69,6 +74,22 @@ export function openLocalState(directory) {
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
 
+  const putRun = db.prepare(`
+    INSERT INTO run_stats (run_id, started_at, report) VALUES (?, ?, ?)
+    ON CONFLICT(run_id) DO UPDATE SET report = excluded.report
+  `);
+  const listRuns = db.prepare('SELECT report FROM run_stats ORDER BY started_at DESC, rowid DESC LIMIT 50');
+  const pruneRuns = db.prepare(`
+    DELETE FROM run_stats WHERE run_id IN (
+      SELECT run_id FROM run_stats ORDER BY started_at DESC, rowid DESC LIMIT -1 OFFSET 50
+    )
+  `);
+
+  function saveRunStats(report) {
+    putRun.run(report.runId, report.startedAt, JSON.stringify(report));
+    pruneRuns.run();
+  }
+
   function getSettings() {
     return normalizeSettingsRow(listSettings.all());
   }
@@ -88,14 +109,6 @@ export function openLocalState(directory) {
   function saveLastSpec({ specName, specText }) {
     if (typeof specName !== 'string' || typeof specText !== 'string') return;
     upsertSetting.run('lastSpec', JSON.stringify({ specName, specText }));
-  }
-
-  function isProModeEnabled(accountId) {
-    return getSetting.get(`proMode:${accountId}`)?.value !== 'false';
-  }
-
-  function setProModeEnabled(accountId, enabled) {
-    upsertSetting.run(`proMode:${accountId}`, JSON.stringify(Boolean(enabled)));
   }
 
   function getCustomApiConfig() {
@@ -185,7 +198,19 @@ export function openLocalState(directory) {
   return {
     hasClaim: paperKey => lookup.get(paperKey) !== undefined,
     claim: (paperKey, runId) => insert.run(paperKey, runId, Date.now()).changes === 1,
-    confirm: paperKey => update.run(Date.now(), paperKey),
+    confirm: (paperKey, report) => {
+      db.exec('BEGIN');
+      try {
+        update.run(Date.now(), paperKey);
+        if (report) saveRunStats(report);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    saveRunStats,
+    listRunStats: () => listRuns.all().map(({ report }) => JSON.parse(report)),
     listClaims: (limit = 20) => {
       const count = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 200) : 20;
       return list.all(count).map(row => ({
@@ -203,8 +228,6 @@ export function openLocalState(directory) {
     saveSettings,
     getLastSpec,
     saveLastSpec,
-    isProModeEnabled,
-    setProModeEnabled,
     getCustomApiConfig,
     saveCustomApiConfig,
     close: () => db.close(),

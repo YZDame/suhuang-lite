@@ -1,17 +1,25 @@
 # 苏黄共阅
 
-一个独立的 DeepSeek Harness 插件和一个小型 Chrome 扩展。使用 Markdown Spec 在智学网阅卷，默认走苏黄账户的官方模型通道。开通并启用 Suhuang Pro 后，也可使用 Harness 模型或自定义 API。点击左侧边栏图标会在**右侧边栏**打开阅卷台（无活跃会话时回退到主面板），也可在 **设置 → 苏黄共阅** 管理阅卷参数与去重标记。
+一个独立的 DeepSeek Harness 插件和一个小型 Chrome 扩展。使用 Markdown Spec 在智学网阅卷，填入 Suhuang Pro 激活码后，可使用 Harness 模型或自定义 API。官方模型 API 按量计费暂未开通。点击左侧边栏图标会在**右侧边栏**打开阅卷台（无活跃会话时回退到主面板），也可在 **设置 → 苏黄共阅** 管理阅卷参数与去重标记。
 
-## 安装
+## 安装和使用
 
-需要 DeepSeek Harness `0.2.2-rc.5` 或更新的兼容版本、Node.js `22.13+` 和桌面 Chrome 120+。
+1. 在桌面 DeepSeek Harness 的「插件 → 添加插件」输入 [`dsh-suhuang-lite`](https://www.npmjs.com/package/dsh-suhuang-lite)。可使用 npm 官方源或中国大陆镜像。插件启用后，左侧栏会出现「苏黄共阅」。
+2. 从 [GitHub Releases](https://github.com/YZDame/suhuang-lite/releases) 下载 Chrome 扩展 ZIP。解压后到 `chrome://extensions` 打开开发者模式，用「加载已解压的扩展程序」选择 `chrome/` 目录。
+3. 在 [官网定价页](https://suhuangscroll.com/pricing) 一次性购买 Suhuang Pro。Dodo Payments 把激活码发到结账邮箱。打开「设置 → 苏黄共阅」，填入激活码，选择 DeepSeek Harness 模型或支持图像输入的自定义 API。
+4. 在 Chrome 打开智学网的具体阅卷题目，点击扩展连接当前标签页。在 DSH 选择对应的 Markdown 评分细则，确认模型就绪后启动。按量计费暂未开通。
 
-1. 在桌面版 Harness 打开 **插件 → 添加插件**，输入 npm 包名 [`dsh-suhuang-lite`](https://www.npmjs.com/package/dsh-suhuang-lite)。启用后点击左侧栏的 **苏黄共阅** 打开阅卷面板，或在 **设置 → 苏黄共阅** 配置参数。从源码安装时，先运行 `npm ci`，再在 Harness 里选择本目录。
-2. 从 [GitHub Releases](https://github.com/YZDame/suhuang-lite/releases) 下载并解压 `suhuang-zhixue-extension.zip`。在 Chrome 打开 `chrome://extensions`，启用开发者模式，选择 **加载已解压的扩展程序**，指向解压出来的 `chrome/`。从源码安装时，选择源码目录里的 `chrome/`。
-3. 登录智学网并打开要处理的阅卷页，在该 Chrome 标签页点扩展图标一键连接当前页（无需配对码）。空闲时可在扩展弹窗点击 **断开连接** 解绑当前页；换标签页或重启 Chrome 后，在目标页重新连接。
-4. 在 **设置 → 苏黄共阅** 登录官网账号，在 DSH 面板选择 `.md` Spec（可参考 [`examples/single-question.md`](examples/single-question.md) 与 [`examples/fill-blank.md`](examples/fill-blank.md)）和模型连接方式。确认 Spec 对应智学网当前题目，点击 **启动阅卷**。点击 **停止阅卷** 会取消待处理评分和未领取的提交许可，已经进入提交阶段的一份可能先收尾。
+从源码安装时，先运行 `npm ci`，再到 Harness 选择仓库目录。Chrome 扩展可加载仓库的 `chrome/`。完整步骤见[官网使用说明](https://suhuangscroll.com/docs)。
 
-本项目自带 Node Host，随 DSH 启停。它不需要安装苏黄共阅 Runtime。Chrome 桥监听 `127.0.0.1:17647`，同一台机器只启用一个本项目的 Host 实例。Chrome 和 Harness 应运行在同一台机器上。
+插件的 Node Host 随 DSH 启停，Chrome 桥监听 `127.0.0.1:17647`。DSH 与 Chrome 需在同一台机器上。
+
+## 随插件安装的 Skills
+
+- [`suhuang-spec`](skills/suhuang-spec/SKILL.md) 将题目、参考答案和给分要求整理为可载入的 Markdown 细则。附带插件同款解析器的校验入口。
+- [`suhuang-adapter`](skills/suhuang-adapter/SKILL.md) 在源码中评估和编写新站点的适配方案。当前扩展内置智学网。
+- [`suhuang-stats`](skills/suhuang-stats/SKILL.md) 分析得分分布、阅卷耗时和复核情况。在插件设置点击「导出统计 JSON」，再把文件放入 DSH 会话。
+
+启用插件后，在 DSH 会话里点名相应 Skill。Skill 可在激活前使用。
 
 ## Spec 规范与示例
 
@@ -31,15 +39,15 @@
 
 | 方式 | 行为 |
 |---|---|
-| 官方通道 | 默认选项。插件自动准备只用于官方阅卷的调用凭据，经苏黄账户服务调用模型，并按用量扣减账户余额。 |
-| 使用 DeepSeek Harness 模型 | 需要启用 Suhuang Pro。优先跟随当前会话模型，其次使用 Harness 默认模型或内置账户通道。所选模型须支持图片输入。 |
-| 自定义 API | 需要启用 Suhuang Pro。设置页可配置 Base URL、模型和 API Key，密钥由 DSH 凭据服务保存。所选 Chat Completions 接口须支持图片输入。 |
+| 官方模型 API 按量计费 | 暂未开通。 |
+| 使用 DeepSeek Harness 模型 | 需要激活 Suhuang Pro。优先跟随当前会话模型，其次使用 Harness 默认模型或内置账户通道。所选模型须支持图片输入。 |
+| 自定义 API | 需要激活 Suhuang Pro。设置页可配置 Base URL、模型和 API Key，密钥由 DSH 凭据服务保存。所选 Chat Completions 接口须支持图片输入。 |
 
 面板实时显示当前使用的模型通道与来源。失败时不会在模式之间自动切换。遇到临时网络故障、5xx 或 429 限流时会在 75 秒总时限内短暂退避重试最多 1 次（401/402/403 鉴权或额度错误及用户中止不重试）；若模型输出因长度被截断，会扩充输出上限重试 1 次。
 
-### 苏黄账户通道
+### 激活码
 
-在「设置 → 苏黄共阅」使用官网账号登录，插件会查询余额和 Pro 资格。官方 DeepSeek Flash 通道的阅卷凭据由插件自动准备，模型请求由 New API 按量计费。购买 Pro 的账号可在设置里启用 Harness 模型或自定义 API 配置。付款后点击「刷新余额与 Pro」即可同步资格。部署与易支付模拟充值见 [账户服务配置](deploy/account/README.md)。
+激活码由 Dodo Payments 发放并验证，保存在 DSH 凭据服务中。换机时可在旧客户端解除本机激活。
 
 ## 阅卷行为
 

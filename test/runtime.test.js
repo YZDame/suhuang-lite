@@ -41,45 +41,23 @@ function apiResponse(text = decisionText) {
   return Response.json({ choices: [{ finish_reason: 'stop', message: { content: text } }] });
 }
 
-function nativeAccountReply(url, { headers, body }) {
-  if (!url.startsWith('https://account.suhuangscroll.com/')) return null;
-  const { pathname } = new URL(url);
-  if (pathname === '/api/user/login' || pathname === '/api/user/auth/refresh') {
-    const user = body ? JSON.parse(body).username : headers.Cookie.includes('free') ? 'free' : 'paid';
-    if (user !== 'paid' && user !== 'free') return Response.json({ success: false });
-    return Response.json({ success: true, data: { access_token: `jwt-${user}` } }, {
-      headers: { 'Set-Cookie': `new_api_refresh=refresh-${user}; HttpOnly` },
-    });
-  }
-  if (pathname === '/api/user/auth/logout') return Response.json({ success: true });
-  if (pathname === '/api/status') return Response.json({ success: true, data: {
-    quota_per_unit: 500000, quota_display_type: 'CNY', usd_exchange_rate: 7,
-  } });
-  if (pathname === '/lite-pro/entitlement') {
-    const hasPro = headers.Authorization === 'Bearer jwt-paid';
-    return Response.json({ success: true, data: {
-      id: hasPro ? 42 : 43, username: hasPro ? 'paid' : 'free', quota: 568571, hasPro,
-    } });
-  }
-  if (pathname === '/api/token/search') return Response.json({ success: true, data: { items: [{
-    id: 1, name: 'Suhuang Lite', status: 1, model_limits_enabled: true, model_limits: 'deepseek-flash',
-    unlimited_quota: true, expired_time: -1,
-  }] } });
-  if (pathname === '/api/token/1/key') return Response.json({ success: true, data: { key: 'suhuang-official-123456' } });
-  return null;
-}
+const productId = 'pdt_0NhVrCU4vp1TsjQIVde9V';
+const activationCode = 'synthetic-pro-code';
 
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'suhuang-lite-test-'));
-  const { signedIn = true, fetchImpl = async () => apiResponse(), ...runtimeOptions } = options;
+  const { activated = true, fetchImpl = async () => apiResponse(), ...runtimeOptions } = options;
   const credentials = fakeCredentials();
-  if (signedIn) {
-    await credentials.modifyRecord('dsh-suhuang-lite/official-session', () => ({
-      kind: 'grant', payload: { key: 'refresh-paid' },
+  if (activated) {
+    await credentials.modifyRecord('dsh-suhuang-lite/pro-license', () => ({
+      kind: 'grant',
+      payload: { key: JSON.stringify({ code: activationCode, instance: 'lki_fixture', productId, checkedAt: Date.now() }) },
     }));
   }
   const runtime = createRuntime({ directory, credentials, ...runtimeOptions,
-    fetchImpl: async (url, request) => nativeAccountReply(url, request) ?? fetchImpl(url, request),
+    fetchImpl: async (url, request) => activated && url === 'https://live.dodopayments.com/licenses/validate'
+      ? Response.json({ valid: true })
+      : fetchImpl(url, request),
   });
   t.after(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }); });
   const listening = once(runtime.bridge, 'listening');
@@ -979,46 +957,46 @@ test('select-spec validates and remembers savedSpec across runs, and status dist
   assert.equal(st.reviewStop, false);
 });
 
-test('Native login keeps Pro tied to the paid account and checks authorization before every run', async t => {
-  const requests = [];
+test('Dodo activation gates grading, scopes the product, supports revocation and exports anonymous stats', async t => {
+  const modelRequests = [];
+  const deactivated = [];
+  let isValid = true;
   const f = await fixture(t, {
-    signedIn: false,
+    activated: false,
     fetchImpl: async (url, options) => {
-      requests.push({ url, auth: options.headers.Authorization });
+      if (url.startsWith('https://live.dodopayments.com/')) {
+        const body = JSON.parse(options.body);
+        if (url.endsWith('/activate')) {
+          if (body.license_key === 'unknown-code') return Response.json({}, { status: 404 });
+          return Response.json({
+            id: 'lki_fixture',
+            product: { product_id: body.license_key === activationCode ? productId : 'pdt_other' },
+            customer: { email: 'fixture@example.invalid' },
+          });
+        }
+        if (url.endsWith('/deactivate')) {
+          deactivated.push(body);
+          return new Response(null, { status: 204 });
+        }
+        return Response.json({ valid: isValid });
+      }
+      modelRequests.push({ url, auth: options.headers.Authorization });
       return apiResponse();
     },
   });
   await f.poll();
-  const login = username => f.ui('account-login', { username, password: 'synthetic-password' });
-  assert.equal((await f.status()).account.connected, false);
+  assert.equal((await f.status()).license.active, false);
   assert.equal((await f.ui('save-key', { key })).status, 200);
-  assert.equal((await f.start()).status, 422);
-  assert.equal((await login('wrong')).status, 422);
-
-  const ordinary = await (await login('free')).json();
-  assert.equal(ordinary.account.connected, true);
-  assert.equal(ordinary.account.name, 'free');
-  assert.equal(ordinary.account.balance, 7.96);
-  assert.equal(ordinary.account.isPro, false);
   assert.equal((await f.start()).status, 403);
-  assert.equal((await f.ui('toggle-pro', { enabled: true })).status, 403);
-  assert.equal((await f.ui('verify-pro', { code: 'old-code' })).status, 400);
-  assert.equal((await f.start('official')).status, 200);
-  const { runId } = await f.poll();
-  assert.equal((await giveCard(f, runId, paperKey)).decision.score, 4);
-  assert.deepEqual(requests, [{ url: 'https://account.suhuangscroll.com/v1/chat/completions', auth: 'Bearer sk-suhuang-official-123456' }]);
-  assert.equal((await f.ui('stop')).status, 200);
-
-  const paid = await (await login('paid')).json();
-  assert.equal(paid.account.name, 'paid');
-  assert.equal(paid.account.isPro, true);
-  assert.equal(paid.account.proUnlocked, true);
-  assert.equal((await f.start()).status, 200);
-  assert.equal((await f.ui('stop')).status, 200);
-  assert.equal((await (await f.ui('toggle-pro', { enabled: false })).json()).account.proUnlocked, false);
-  assert.equal((await f.start()).status, 403);
-  assert.equal((await (await f.ui('toggle-pro', { enabled: true })).json()).account.proUnlocked, true);
-
+  assert.equal((await f.start('official')).status, 403);
+  assert.equal((await f.ui('license-activate', { code: 'bad' })).status, 422);
+  assert.equal((await f.ui('license-activate', { code: 'unknown-code' })).status, 403);
+  assert.equal((await f.ui('license-activate', { code: 'wrong-product' })).status, 403);
+  assert.deepEqual(deactivated, [{ license_key: 'wrong-product', license_key_instance_id: 'lki_fixture' }]);
+  const active = await (await f.ui('license-activate', { code: activationCode })).json();
+  assert.deepEqual(active.license, { active: true, stored: true, syncError: null });
+  assert.equal(JSON.stringify(active).includes(activationCode), false);
+  assert.equal(JSON.stringify(active).includes('fixture@example.invalid'), false);
   const customRes = await f.ui('save-custom-api', {
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'deepseek/deepseek-chat-v3',
@@ -1030,19 +1008,25 @@ test('Native login keeps Pro tied to the paid account and checks authorization b
   });
   assert.equal((await f.start()).status, 200);
   const customRun = (await f.poll()).runId;
-  assert.equal((await giveCard(f, customRun, nextPaperKey)).decision.score, 4);
-  assert.deepEqual(requests.at(-1), {
+  const { decision } = await giveCard(f, customRun, nextPaperKey);
+  assert.equal(decision.score, 4);
+  const submitted = claimParams(customRun, decision);
+  assert.equal((await f.bridge('claim', submitted)).status, 200);
+  assert.equal((await f.bridge('submitted', { ...submitted, ended: true })).status, 200);
+  assert.deepEqual(modelRequests.at(-1), {
     url: 'https://openrouter.ai/api/v1/chat/completions', auth: 'Bearer sk-custom-router-999',
   });
   assert.equal((await f.ui('stop')).status, 200);
-  const switched = await (await login('free')).json();
-  assert.equal(switched.account.proUnlocked, false);
+  const report = await (await f.ui('stats')).json();
+  assert.equal(report.format, 'suhuang-lite-stats-v1');
+  assert.equal(report.runs[0].submitted, 1);
+  assert.deepEqual(report.runs[0].scores, [{ score: 4, count: 1 }]);
+  assert.equal(JSON.stringify(report).includes(nextPaperKey), false);
+  isValid = false;
+  const refreshed = await (await f.ui('license-refresh')).json();
+  assert.equal(refreshed.license.active, false);
   assert.equal((await f.start()).status, 403);
-  const loggedOut = await (await f.ui('account-logout')).json();
-  assert.equal(loggedOut.account.connected, false);
-  assert.equal(loggedOut.account.balance, null);
-  assert.equal(loggedOut.account.isPro, false);
-  assert.equal((await f.start('official')).status, 422);
-  const callback = await fetch(`http://127.0.0.1:${f.runtime.bridge.address().port}/v1/auth/callback?token=unused&pro=1`);
-  assert.equal(callback.status, 404);
+  const cleared = await (await f.ui('license-clear')).json();
+  assert.deepEqual(cleared.license, { active: false, stored: false, syncError: null });
+  assert.equal(deactivated.length, 2);
 });

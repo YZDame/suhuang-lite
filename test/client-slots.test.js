@@ -306,10 +306,7 @@ test('console and settings link cleanly to suhuangscroll.com docs, support, and 
   const settingsTree = ctx.findSlot('settings.section', 'suhuang-lite').component({});
   const settingsLinks = collectLinks(settingsTree);
   assert.deepEqual(settingsLinks, [
-    { href: 'https://suhuangscroll.com/register', label: '注册账号 ↗' },
-    { href: 'https://suhuangscroll.com/account', label: '前往官网登录 ↗' },
-    { href: 'https://suhuangscroll.com/account#balance', label: '充值' },
-    { href: 'https://suhuangscroll.com/account#pro', label: '官网开通 ↗' },
+    { href: 'https://suhuangscroll.com/pricing', label: '购买激活码 ↗' },
     { href: 'https://suhuangscroll.com/docs', label: '使用说明 ↗' },
     { href: 'https://suhuangscroll.com/docs#prepare', label: '细则样例 ↗' },
     { href: 'https://suhuangscroll.com/support', label: '问题反馈 ↗' },

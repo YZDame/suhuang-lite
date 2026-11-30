@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { RequestError } from './run.js';
+import { GradeDecisionError, RequestError } from './run.js';
 import { buildGradingPrompt, parseGradeDecision } from './spec.js';
 
 const API_MODEL = 'deepseek-flash';
@@ -370,24 +370,34 @@ export async function prepareGrader({
   const grade = async ({ spec, image, signal }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
     const prompt = buildGradingPrompt(spec);
-    let text;
-    try {
-      text = mode === 'harness'
-        ? await gradeWithAccount(account, prompt, image, deadline, target, retryDelayMs)
-        : await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs, {
-              credentialKey: CREDENTIAL,
-              endpoint: customEndpoint,
-              apiModel: customModel,
-            });
-    } catch (error) {
-      if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
-      if (error instanceof RequestError || signal.aborted) throw error;
-      throw new RequestError(502, `无法从模型（${modelLabel}）读取评分结果，请检查网络与模型配置。`);
-    }
-    try {
-      return parseGradeDecision(text, spec);
-    } catch {
-      throw new RequestError(422, `模型（${modelLabel}）的评分结构或分值不符合 Spec。`);
+    // A malformed decision is never repaired by guessing or clamping a score.
+    // Re-evaluate the same image once, within the original overall deadline.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let text;
+      const requestPrompt = attempt === 0 ? prompt : prompt +
+        '\n\n上次评分结果未通过格式或分值校验。请重新独立阅读同一答卷，严格按指定 JSON 结构返回结果，不要猜测或补造作答证据。';
+      try {
+        deadline.throwIfAborted();
+        text = mode === 'harness'
+          ? await gradeWithAccount(account, requestPrompt, image, deadline, target, retryDelayMs)
+          : await gradeWithApi(credentials, requestPrompt, image, deadline, fetchImpl, retryDelayMs, {
+                credentialKey: CREDENTIAL,
+                endpoint: customEndpoint,
+                apiModel: customModel,
+              });
+        deadline.throwIfAborted();
+      } catch (error) {
+        if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
+        if (error instanceof RequestError || signal.aborted) throw error;
+        throw new RequestError(502, `无法从模型（${modelLabel}）读取评分结果，请检查网络与模型配置。`);
+      }
+      try {
+        return parseGradeDecision(text, spec);
+      } catch {
+        if (attempt === 1) {
+          throw new GradeDecisionError(`模型（${modelLabel}）连续两次评分结构或分值不符合 Spec，请人工核对当前答卷。`);
+        }
+      }
     }
   };
   grade.model = activeModel;

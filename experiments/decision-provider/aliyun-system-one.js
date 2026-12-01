@@ -1,11 +1,13 @@
 // Experimental, not registered in the production grading path.
+// Targets Alibaba Cloud Model Studio `model: 'decision-model'` at `/compatible-mode/v1/systemone`
+// (distinct from Volcengine Ark System One); schema is provisional pending live API verification.
 const choices = ['correct', 'incorrect', 'uncertain'];
 const probability = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 const mapping = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function checkSpec(spec) {
   if (spec?.type !== 'fill_blank' || spec.blankMode !== 'binary' ||
       !Array.isArray(spec.blanks) || spec.blanks.length < 1 || spec.blanks.length > 16 ||
-      spec.blanks.some(b => typeof b.id !== 'string') ||
+      spec.blanks.some(b => typeof b?.id !== 'string' || !b.id.trim()) ||
       new Set(spec.blanks.map(b => b.id)).size !== spec.blanks.length) {
     throw new Error('System One requires an explicit binary Spec with 1–16 unique blanks');
   }
@@ -54,15 +56,16 @@ export function normalizeSystemOneResponse(response, spec) {
 }
 export async function requestSystemOne({ endpoint, apiKey, spec, image, signal, fetchImpl = fetch }) {
   const url = new URL(endpoint);
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.[a-z0-9-]+\.maas\.aliyuncs\.com$/.test(url.hostname) ||
       url.pathname !== '/compatible-mode/v1/systemone' || url.username || url.password || url.port ||
-      url.search || url.hash || typeof apiKey !== 'string' || !apiKey.trim()) {
+      url.search || url.hash || !/^[!-~]+$/.test(key)) {
     throw new Error('Invalid configured Alibaba Cloud workspace endpoint or credential');
   }
   const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(75000)]) : AbortSignal.timeout(75000);
   const res = await fetchImpl(url.href, {
     method: 'POST', redirect: 'error', signal: deadline,
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify(buildSystemOneRequest(spec, image)),
   });
   if (!res.ok) {

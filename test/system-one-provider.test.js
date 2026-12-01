@@ -32,3 +32,44 @@ test('transport uses explicit workspace endpoint and injected fetch', async () =
   await assert.rejects(requestSystemOne({ ...args, endpoint: 'https://example.com/compatible-mode/v1/systemone' }));
   assert.equal(calls, 1);
 });
+
+test('validates blank IDs, image data URL, probabilities, apiKey hygiene, and HTTP errors', async () => {
+  for (const badBlanks of [
+    [null],
+    [{ id: '' }],
+    [{ id: '   ' }],
+    Array.from({ length: 17 }, (_, i) => ({ id: `b${i}` })),
+  ]) {
+    assert.throws(() => buildSystemOneRequest({ ...spec, blanks: badBlanks }, image));
+  }
+  assert.throws(() => buildSystemOneRequest(spec, { dataUrl: 'https://example.com/img.png' }));
+  assert.throws(() => normalizeSystemOneResponse({
+    answers: {
+      blank_0: answer('correct', { correct: 0.9, incorrect: 0.0, uncertain: 0.0 }),
+      blank_1: response.answers.blank_1,
+    },
+  }, spec));
+
+  const endpoint = 'https://workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone';
+  let seenAuth = '';
+  await requestSystemOne({
+    endpoint,
+    apiKey: '  test-only  ',
+    spec,
+    image,
+    fetchImpl: async (_url, req) => {
+      seenAuth = req.headers.Authorization;
+      return new Response(JSON.stringify(response));
+    },
+  });
+  assert.equal(seenAuth, 'Bearer test-only');
+
+  for (const badKey of ['', '   ', 'bad\nkey', 'bad key']) {
+    await assert.rejects(requestSystemOne({ endpoint, apiKey: badKey, spec, image, fetchImpl: async () => new Response() }));
+  }
+
+  await assert.rejects(
+    requestSystemOne({ endpoint, apiKey: 'test-only', spec, image, fetchImpl: async () => new Response(null, { status: 503 }) }),
+    /HTTP 503/,
+  );
+});

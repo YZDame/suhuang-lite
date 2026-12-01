@@ -206,6 +206,7 @@ test('rejects unsafe model text and scores before producing any decision', () =>
     '{"suggested_score":1,"confidence":0.5,"suggested_\\u0073core":2}',
   ];
   for (const raw of invalidText) assert.throws(() => parseGradeDecision(raw, spec), Error, raw);
+  assert.throws(() => parseGradeDecision(JSON.stringify(validSingle) + ' '.repeat(64 * 1024), spec), /output limit/);
 
   const invalid = [
     { suggested_score: undefined }, { suggested_score: undefined, undefined: 8 }, { suggested_score: '8' },

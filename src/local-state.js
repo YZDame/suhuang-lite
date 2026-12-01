@@ -130,7 +130,7 @@ export function openLocalState(directory) {
     return { ...DEFAULT_CUSTOM_API };
   }
 
-  function saveCustomApiConfig(patch) {
+  function normalizeCustomApiConfig(patch) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
       throw new Error('自定义 API 设置无效。');
     }
@@ -150,7 +150,10 @@ export function openLocalState(directory) {
       if (parsedUrl.protocol !== 'https:' && !(parsedUrl.protocol === 'http:' && isLocal)) {
         throw new Error('Base URL 需使用 https://（或本机 http://127.0.0.1）。');
       }
-      baseUrl = rawUrl.replace(/\/+$/, '');
+      if (parsedUrl.username || parsedUrl.password) {
+        throw new Error('请将密钥填入 API Key 字段。');
+      }
+      baseUrl = parsedUrl.search || parsedUrl.hash ? rawUrl : rawUrl.replace(/\/+$/, '');
     }
     if (Object.hasOwn(patch, 'model')) {
       const rawModel = typeof patch.model === 'string' ? patch.model.trim() : '';
@@ -159,9 +162,7 @@ export function openLocalState(directory) {
       }
       model = rawModel;
     }
-    const next = { baseUrl, model };
-    upsertSetting.run('customApiConfig', JSON.stringify(next));
-    return next;
+    return { baseUrl, model };
   }
 
   function saveSettings(patch) {
@@ -229,7 +230,8 @@ export function openLocalState(directory) {
     getLastSpec,
     saveLastSpec,
     getCustomApiConfig,
-    saveCustomApiConfig,
+    normalizeCustomApiConfig,
+    saveCustomApiConfig: config => upsertSetting.run('customApiConfig', JSON.stringify(config)),
     close: () => db.close(),
   };
 }

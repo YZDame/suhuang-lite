@@ -237,6 +237,7 @@ export function buildGradingPrompt(spec) {
 
 function parseDecisionObject(modelText) {
   if (typeof modelText !== 'string') throw new TypeError('Grade decision must be JSON text');
+  if (modelText.length > 64 * 1024) throw new Error('Grade decision exceeds output limit');
   const message = modelText.trim();
   const json = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(message)?.[1] ?? message;
   let decision;

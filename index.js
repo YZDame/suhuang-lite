@@ -52,6 +52,7 @@ export function createRuntime({ directory, credentials, account = () => undefine
   let listenerError = null;
   let disposed = false;
   let startVersion = 0;
+  let updatingApi = false;
   bridge.on('error', error => {
     listenerError = error.code === 'EADDRINUSE'
       ? 'Chrome 桥端口 17647 已被占用。请只在一个本机 Harness 实例启用苏黄共阅。'
@@ -120,19 +121,46 @@ export function createRuntime({ directory, credentials, account = () => undefine
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改阅卷设置。');
         try {
           state.saveSettings(body.settings);
+          startVersion += 1;
         } catch (error) {
           throw new RequestError(422, error.message);
         }
         return status(selection);
       }
       case 'save-key':
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
-        await saveApiKey(credentials, body.key);
-        return status(selection);
       case 'clear-key':
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改 API Key。');
-        await clearApiKey(credentials);
+      case 'save-custom-api': {
+        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改自定义 API 设置。');
+        if (updatingApi) throw new RequestError(409, '正在保存 API 配置，请稍后重试。');
+        updatingApi = true;
+        startVersion += 1;
+        try {
+          if (body.action === 'clear-key') {
+            await clearApiKey(credentials);
+          } else if (body.action === 'save-key') {
+            await saveApiKey(credentials, body.key, state.getCustomApiConfig().baseUrl);
+          } else {
+            let config;
+            try {
+              config = state.normalizeCustomApiConfig(body);
+            } catch (error) {
+              throw new RequestError(422, error.message);
+            }
+            if (body.key != null && (typeof body.key !== 'string' || body.key.trim())) {
+              await saveApiKey(credentials, body.key, config.baseUrl);
+            } else if (Object.hasOwn(body, 'baseUrl')) {
+              const currentUrl = new URL(state.getCustomApiConfig().baseUrl);
+              if (new URL(config.baseUrl).origin !== currentUrl.origin && (await describeModels({ credentials })).apiKeySet) {
+                throw new RequestError(422, '更换 API 服务地址时，请填写新地址对应的 API Key，或先移除已保存的密钥。');
+              }
+            }
+            state.saveCustomApiConfig(config);
+          }
+        } finally {
+          updatingApi = false;
+        }
         return status(selection);
+      }
       case 'license-activate':
       case 'license-clear':
         if (controller.status().active) throw new RequestError(409, '请先停止阅卷再更改激活状态。');
@@ -145,24 +173,10 @@ export function createRuntime({ directory, credentials, account = () => undefine
         return status(selection);
       case 'stats':
         return { format: 'suhuang-lite-stats-v1', runs: state.listRunStats() };
-      case 'save-custom-api': {
-        if (controller.status().active) throw new RequestError(409, '请先停止阅卷再修改自定义 API 设置。');
-        try {
-          state.saveCustomApiConfig({
-            ...(body.baseUrl !== undefined ? { baseUrl: body.baseUrl } : {}),
-            ...(body.model !== undefined ? { model: body.model } : {}),
-          });
-        } catch (error) {
-          throw new RequestError(422, error.message);
-        }
-        if (typeof body.key === 'string' && body.key.trim()) {
-          await saveApiKey(credentials, body.key);
-        }
-        return status(selection);
-      }
       case 'start': {
         if (!bridge.listening) throw new RequestError(503, listenerError ?? 'Chrome 桥尚未启动。');
         if (controller.status().active) throw new RequestError(409, '已有一轮阅卷正在运行。');
+        if (updatingApi) throw new RequestError(409, '正在保存 API 配置，请稍后再启动阅卷。');
         const version = ++startVersion;
         const specInput = (body.specText == null && body.specName == null)
           ? (state.getLastSpec() ?? body)

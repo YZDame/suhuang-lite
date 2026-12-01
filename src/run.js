@@ -299,7 +299,7 @@ export class RunController {
       if (this.run !== run || run.abort !== abort || abort.signal.aborted) return;
       const reviewStop = error instanceof GradeDecisionError;
       this.finish(run, 'error', error instanceof RequestError ? error.message : '模型评分未完成。请检查模型设置后重新启动。', {
-        preserveImage: reviewStop && run.keepFlaggedPreview !== false,
+        preserveImage: reviewStop && run.keepFlaggedPreview,
         reviewStop,
       });
     }

@@ -23,7 +23,7 @@ function observable(initial) {
 
 function loadClientPlugin(options = {}) {
   const sessionKey = 'sessionKey' in options ? options.sessionKey : 'session-1';
-  const { openTabError = null, sessionModel = null, throwDirectory = false } = options;
+  const { openTabError = null, sessionModel = null, throwDirectory = false, fetchImpl, settingsStatus } = options;
   let loadedModule = null;
   const IconListPenOutlineRegular = function IconListPenOutlineRegular(props) {
     return { type: 'IconListPenOutlineRegular', props };
@@ -37,7 +37,10 @@ function loadClientPlugin(options = {}) {
   const fakeReact = {
     Fragment: Symbol('Fragment'),
     createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
-    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+    useState: init => {
+      if (init === null && settingsStatus) return [settingsStatus.getSnapshot(), settingsStatus.set];
+      return [typeof init === 'function' ? init() : init, () => {}];
+    },
     useEffect: () => {},
     useRef: init => ({ current: init }),
     useCallback: fn => fn,
@@ -54,6 +57,7 @@ function loadClientPlugin(options = {}) {
     AbortSignal,
     TextDecoder,
     URL,
+    fetch: fetchImpl,
   });
 
   runInContext(clientSource, sandbox);
@@ -254,6 +258,48 @@ test('tracks session model via modelDirectories and survives missing/throwing di
   const resilient = loadClientPlugin({ sessionKey: 'sess-bad', throwDirectory: true });
   const storeBad = resilient.findSlot('main', 'suhuang-lite').component({}).props.sessionModelStore;
   assert.equal(storeBad.getSnapshot(), null);
+});
+
+test('Pro settings switch model sources and render the custom API fields after saving', async () => {
+  const settingsStatus = observable({
+    license: { active: true, stored: true },
+    settings: { defaultMode: 'harness' },
+  });
+  const requests = [];
+  const ctx = loadClientPlugin({ settingsStatus, fetchImpl: async (_url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (request.action !== 'save-settings' || !request.settings) {
+      return Response.json({ error: 'Expected settings payload' }, { status: 422 });
+    }
+    return Response.json({ ...settingsStatus.getSnapshot(), settings: request.settings });
+  } });
+  const render = () => {
+    const section = ctx.findSlot('settings.section', 'suhuang-lite').component({});
+    return section.type(section.props);
+  };
+  function byText(node, text) {
+    if (!node?.children) return undefined;
+    if (node.children.includes(text)) return node;
+    for (const child of node.children) {
+      const match = byText(child, text);
+      if (match) return match;
+    }
+  }
+
+  const api = byText(render(), '自定义 API');
+  assert.equal(api.props['aria-pressed'], 'false');
+  assert.equal(byText(render(), 'Base URL'), undefined);
+  await api.props.onClick();
+  assert.equal(byText(render(), '自定义 API').props['aria-pressed'], 'true');
+  for (const label of ['Base URL', 'Model ID', 'API Key']) assert.ok(byText(render(), label));
+
+  await byText(render(), 'DeepSeek Harness 模型').props.onClick();
+  assert.equal(byText(render(), 'Base URL'), undefined);
+  assert.deepEqual(requests.map(request => [request.action, request.settings]), [
+    ['save-settings', { defaultMode: 'api' }],
+    ['save-settings', { defaultMode: 'harness' }],
+  ]);
 });
 
 test('zh and en locale dictionaries have identical keys and cover every t() call in client.js', () => {

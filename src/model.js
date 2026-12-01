@@ -360,7 +360,9 @@ export async function prepareGrader({
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
     const prompt = buildGradingPrompt(spec);
     const requestState = { maxTokens: MAX_TOKENS, transientRetried: false, attachment: null };
-    const retryPrompt = `${prompt}\n\n上次结果未通过格式或分值校验。请重新阅读同一答卷，严格按指定 JSON 结构评分，只使用图中可见的作答证据。`;
+    const retryPrompt = spec.type === 'fill_blank' && spec.blankMode === 'binary'
+      ? `${prompt}\n\n上次结果未通过格式校验。请重新阅读同一答卷，严格按指定 binary-v1 JSON 结构逐空输出 verdict，不输出任何分数，只使用图中可见的作答证据。`
+      : `${prompt}\n\n上次结果未通过格式或分值校验。请重新阅读同一答卷，严格按指定 JSON 结构评分，只使用图中可见的作答证据。`;
     for (const requestPrompt of [prompt, retryPrompt]) {
       let text;
       try {

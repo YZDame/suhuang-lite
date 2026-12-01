@@ -38,3 +38,21 @@ test('existing partial-credit example keeps its legacy points mode', () => {
   assert.equal(legacy.blankMode, 'points');
   assert.match(buildGradingPrompt(legacy), /suggested_score/);
 });
+
+test('numeric blank_id, mode normalization, half-step totals and single rejection work as expected', () => {
+  const numericResult = parseGradeDecision(payload([{ blank_id: 1, verdict: 'correct' }, incorrect]), spec);
+  assert.equal(numericResult.score, 5);
+  assert.deepEqual(numericResult.blanks, [{ id: '1', score: 5 }, { id: '2', score: 0 }]);
+
+  const normalized = parseSpec('---\nid: b-norm\nsubject: 数学\ntype: fill_blank\nfill_blank_mode: " Binary "\nscore_step: 0.5\nmaxScore: 4\nanswer: |\n  1\n  2\nblanks:\n  - id: "1"\n    maxScore: 2.5\n  - id: "2"\n    maxScore: 1.5\n---\n按空二元判分。');
+  assert.equal(normalized.blankMode, 'binary');
+  const halfResult = parseGradeDecision(payload([correct, incorrect]), normalized);
+  assert.equal(halfResult.score, 2.5);
+  assert.deepEqual(halfResult.blanks, [{ id: '1', score: 2.5 }, { id: '2', score: 0 }]);
+
+  for (const badSpec of [
+    '---\nid: s1\nsubject: 数学\ntype: single\nfill_blank_mode: binary\nmaxScore: 5\nanswer: 1\n---\n单题',
+    '---\nid: b1\nsubject: 数学\ntype: fill_blank\nfill_blank_mode: invalid\nmaxScore: 2\nanswer: 1\nblanks:\n  - id: "1"\n    maxScore: 2\n---\n无效模式',
+    '---\nid: b2\nsubject: 数学\ntype: fill_blank\nfill_blank_mode: null\nmaxScore: 2\nanswer: 1\nblanks:\n  - id: "1"\n    maxScore: 2\n---\n空模式',
+  ]) assert.throws(() => parseSpec(badSpec));
+});

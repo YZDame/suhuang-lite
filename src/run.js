@@ -259,14 +259,22 @@ export class RunController {
       const decision = await run.grade({ spec: run.spec, image, signal: abort.signal });
       if (this.run !== run || run.abort !== abort || abort.signal.aborted) return;
       run.abort = undefined;
+      const reason = typeof decision.reason === 'string' ? decision.reason : '';
       if (decision.reviewRequired === true) {
+        run.lastDecision = {
+          score: null,
+          confidence: decision.confidence,
+          reason,
+          blanks: [],
+          paperKey,
+        };
         const ids = decision.uncertainBlankIds.join('、');
-        this.finish(run, 'error', `第 ${ids} 空无法确定，请人工复核当前答卷。`, {
+        const detail = reason ? `；理由：${reason}` : '';
+        this.finish(run, 'error', `第 ${ids} 空无法确定，请人工复核当前答卷${detail}。`, {
           preserveImage: run.keepFlaggedPreview !== false, reviewStop: true,
         });
         return;
       }
-      const reason = typeof decision.reason === 'string' ? decision.reason : '';
       const blanks = Array.isArray(decision.blanks) ? decision.blanks.map(({ id, score }) => ({ id, score })) : [];
       const summary = {
         score: decision.score,

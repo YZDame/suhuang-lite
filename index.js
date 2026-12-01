@@ -37,6 +37,7 @@ function summarizeSpec(spec, specName) {
     id: spec.id,
     subject: spec.subject,
     type: spec.type,
+    ...(spec.type === 'fill_blank' ? { blankMode: spec.blankMode ?? 'points' } : {}),
     maxScore: spec.maxScore,
     scoreStep: spec.scoreStep,
     blankCount: Array.isArray(spec.blanks) ? spec.blanks.length : 0,

@@ -400,33 +400,75 @@ test('A malformed scoring response retries against the same image within the ori
 
 test('Binary fill-blank grading grants a claim only when every blank is decided', async t => {
   const specText = await readFile(new URL('../examples/fill-blank-binary.md', import.meta.url), 'utf8');
-  const responses = ['uncertain', 'incorrect'].map(verdict => JSON.stringify({
-    version: 'binary-v1',
-    confidence: 0.99,
-    results: [{ blank_id: '1', verdict: 'correct' }, { blank_id: '2', verdict }],
-  }));
-  const f = await fixture(t, { fetchImpl: async () => apiResponse(responses.shift()) });
+  const requests = [];
+  const responses = [
+    JSON.stringify({
+      version: 'binary-v1',
+      confidence: 0.99,
+      reason: '第 1 空正确，第 2 空错误',
+      results: [{ blank_id: '1', verdict: 'correct' }, { blank_id: '2', verdict: 'incorrect' }],
+    }),
+    JSON.stringify({
+      version: 'binary-v1',
+      confidence: 0.62,
+      reason: '第 2 空涂改严重',
+      results: [{ blank_id: '1', verdict: 'correct' }, { blank_id: '2', verdict: 'uncertain' }],
+    }),
+    'not JSON',
+    JSON.stringify({
+      version: 'binary-v1',
+      confidence: 0.72,
+      reason: '字迹偏淡但可辨认',
+      results: [{ blank_id: '1', verdict: 'correct' }, { blank_id: '2', verdict: 'incorrect' }],
+    }),
+  ];
+  const f = await fixture(t, {
+    fetchImpl: async (_url, options) => {
+      requests.push(JSON.parse(options.body).messages[0].content[0].text);
+      return apiResponse(responses.shift());
+    },
+  });
   assert.equal((await f.ui('save-key', { key })).status, 200);
   await f.poll();
+
+  const selected = await (await f.ui('select-spec', { specText, specName })).json();
+  assert.equal(selected.savedSpec.blankMode, 'binary');
 
   const startBinary = async () => {
     assert.equal((await f.ui('start', { specText, specName, mode: 'api' })).status, 200);
     return (await f.poll()).runId;
   };
-  const uncertainRun = await startBinary();
-  await f.bridge('card', { runId: uncertainRun, paperKey, questionId: '101', imageData: png });
-  assert.equal((await f.waitForPhase('error')).decision, null);
-  assert.equal((await f.bridge('claim', { runId: uncertainRun, paperKey })).status, 409);
-  const stopped = await f.status();
-  assert.equal(stopped.reviewStop, true);
-  assert.match(stopped.error, /第 2 空无法确定/);
-  assert.equal((await (await f.ui('preview')).json()).imageData, png);
-
-  const decidedRun = await startBinary();
-  const { decision } = await giveCard(f, decidedRun);
+  // Paper 1 succeeds and submits; paper 2 hits uncertain in the same run and must overwrite stale lastDecision
+  const mixedRun = await startBinary();
+  const { decision } = await giveCard(f, mixedRun, paperKey);
   assert.equal(decision.score, 5);
   assert.deepEqual(decision.blanks, [{ id: '1', score: 5 }, { id: '2', score: 0 }]);
-  assert.equal((await f.bridge('claim', claimParams(decidedRun, decision))).status, 200);
+  const firstClaim = claimParams(mixedRun, decision);
+  assert.equal((await f.bridge('claim', firstClaim)).status, 200);
+  assert.equal((await f.bridge('submitted', { ...firstClaim, nextPaperKey })).status, 200);
+
+  await f.bridge('card', { runId: mixedRun, paperKey: nextPaperKey, questionId: '101', imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  assert.equal((await f.bridge('claim', { runId: mixedRun, paperKey: nextPaperKey })).status, 409);
+  const stopped = await f.status();
+  assert.equal(stopped.reviewStop, true);
+  assert.equal(stopped.lastScore, null);
+  assert.deepEqual(stopped.lastBlanks, []);
+  assert.equal(stopped.lastConfidence, 0.62);
+  assert.equal(stopped.lastReason, '第 2 空涂改严重');
+  assert.match(stopped.error, /第 2 空无法确定.*理由：第 2 空涂改严重/);
+  assert.equal((await (await f.ui('preview')).json()).imageData, png);
+
+  // Next run: malformed JSON retries with binary-v1 no-score prompt, then low confidence triggers reviewStop
+  const lowConfRun = await startBinary();
+  await f.bridge('card', { runId: lowConfRun, paperKey: 'c'.repeat(64), questionId: '101', imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  const lowConfStatus = await f.status();
+  assert.equal(lowConfStatus.reviewStop, true);
+  assert.equal(lowConfStatus.lastScore, 5);
+  assert.equal(lowConfStatus.lastConfidence, 0.72);
+  assert.match(requests[3], /binary-v1/);
+  assert.match(requests[3], /不输出任何分数/);
 });
 
 test('An unacknowledged claim times out without permitting a retry', async () => {

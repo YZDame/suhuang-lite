@@ -139,7 +139,10 @@ export function parseSpec(markdown) {
   const subject = text(field(metadata, 'subject'), 'Spec subject');
   const type = text(field(metadata, 'type', 'question_type', 'questionType'), 'Spec type').toLowerCase();
   if (type !== 'single' && type !== 'fill_blank') throw new Error('Spec type must be single or fill_blank');
-  const blankMode = field(metadata, 'fill_blank_mode', 'fillBlankMode') ?? 'points';
+  const rawBlankMode = field(metadata, 'fill_blank_mode', 'fillBlankMode');
+  const blankMode = rawBlankMode === undefined
+    ? 'points'
+    : (typeof rawBlankMode === 'string' ? rawBlankMode.trim().toLowerCase() : rawBlankMode);
   if (!['points', 'binary'].includes(blankMode) || (type !== 'fill_blank' && blankMode !== 'points')) {
     throw new Error('Spec fill_blank_mode must be points or binary (fill_blank only)');
   }
@@ -327,8 +330,8 @@ function parseBinaryDecision(raw, spec) {
   for (const item of raw.results) {
     if (!isMapping(item)) throw new Error('Binary result must be an object');
     requireAllowedKeys(item, ['blank_id', 'verdict']);
-    const id = item.blank_id;
-    if (typeof id !== 'string' || !expected.has(id) || actual.has(id)) {
+    const id = identifier(item.blank_id, 'Binary blank_id');
+    if (!expected.has(id) || actual.has(id)) {
       throw new Error('Binary result IDs do not match Spec');
     }
     if (!['correct', 'incorrect', 'uncertain'].includes(item.verdict)) throw new Error('Invalid binary verdict');

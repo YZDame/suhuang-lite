@@ -1,10 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { RequestError } from './run.js';
+import { GradeDecisionError, RequestError } from './run.js';
 import { buildGradingPrompt, parseGradeDecision } from './spec.js';
 
 const API_MODEL = 'deepseek-flash';
 const ACCOUNT_PROVIDER = 'deepseek-account';
-const OFFICIAL_API = 'https://api.deepseek.com/chat/completions';
+const DEEPSEEK_API_ORIGIN = 'https://api.deepseek.com';
 const CREDENTIAL = 'dsh-suhuang-lite/deepseek-api';
 const MAX_TOKENS = 4000;
 const EXPANDED_MAX_TOKENS = 8000;
@@ -21,10 +21,10 @@ const NON_RETRYABLE_ACCOUNT_CODES = new Set([
 ]);
 
 const apiErrors = {
-  401: 'DeepSeek API Key 无效或已失效。',
-  402: 'DeepSeek 账户余额或模型额度不足。',
-  403: '该 DeepSeek 账户无权调用 DeepSeek Flash。',
-  429: 'DeepSeek 请求被限流，请稍后重新启动。',
+  401: 'API Key 无效或已失效。',
+  402: 'API 账户余额或模型额度不足。',
+  403: '当前 API Key 无权调用所选模型。',
+  429: 'API 请求被限流，请稍后重新启动。',
 };
 
 function accountError(code, target) {
@@ -116,10 +116,11 @@ export async function describeModels({ credentials, account, selection }) {
   };
 }
 
-export async function saveApiKey(credentials, value) {
+export async function saveApiKey(credentials, value, baseUrl = DEEPSEEK_API_ORIGIN) {
   const key = typeof value === 'string' ? value.trim() : '';
-  if (!/^[!-~]{12,512}$/.test(key)) throw new RequestError(422, '请输入有效的 DeepSeek API Key。');
-  await credentials.modifyRecord(CREDENTIAL, async () => ({ kind: 'grant', payload: { key } }));
+  if (!/^[!-~]{12,512}$/.test(key)) throw new RequestError(422, '请输入有效的 API Key。');
+  const origin = new URL(resolveChatCompletionsUrl(baseUrl)).origin;
+  await credentials.modifyRecord(CREDENTIAL, async () => ({ kind: 'grant', payload: { key, origin } }));
 }
 
 export async function clearApiKey(credentials) {
@@ -136,32 +137,21 @@ async function waitBeforeRetry(ms, signal) {
 }
 
 export function resolveChatCompletionsUrl(baseUrl) {
-  const clean = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
-  if (!clean || clean === 'https://api.deepseek.com') return OFFICIAL_API;
-  if (clean.endsWith('/chat/completions')) return clean;
-  if (clean.endsWith('/v1')) return `${clean}/chat/completions`;
+  let url;
   try {
-    const parsed = new URL(clean);
-    if (!parsed.pathname || parsed.pathname === '/') return `${clean}/v1/chat/completions`;
-    return `${clean}/chat/completions`;
+    url = new URL(baseUrl?.trim() || DEEPSEEK_API_ORIGIN);
   } catch {
-    return OFFICIAL_API;
+    throw new RequestError(422, '请输入有效的自定义 API Base URL。');
   }
+  const path = url.pathname.replace(/\/+$/, '');
+  const basePath = path || (url.origin === DEEPSEEK_API_ORIGIN ? '' : '/v1');
+  url.pathname = path.endsWith('/chat/completions') ? path : `${basePath}/chat/completions`;
+  url.hash = '';
+  return url.href;
 }
 
-async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retryDelayMs, {
-  credentialKey = CREDENTIAL,
-  endpoint = OFFICIAL_API,
-  apiModel = API_MODEL,
-  missingMessage = '请先保存自己的 DeepSeek API Key。',
-} = {}) {
-  const record = await credentials.readRecord(credentialKey);
-  const key = record?.kind === 'grant' ? record.payload?.key : undefined;
-  if (typeof key !== 'string' || !key) throw new RequestError(422, missingMessage);
-
-  let maxTokens = MAX_TOKENS;
-  let transientRetries = 0;
-  let lengthExpanded = false;
+async function gradeWithApi(key, prompt, image, signal, fetchImpl, retryDelayMs, requestState, { endpoint, apiModel }) {
+  const isDeepSeek = new URL(endpoint).origin === DEEPSEEK_API_ORIGIN;
 
   while (true) {
     signal.throwIfAborted();
@@ -174,10 +164,9 @@ async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retry
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: apiModel,
-          thinking: { type: 'disabled' },
-          response_format: { type: 'json_object' },
+          ...(isDeepSeek ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } } : {}),
           temperature: 0,
-          max_tokens: maxTokens,
+          max_tokens: requestState.maxTokens,
           messages: [{ role: 'user', content: [
             { type: 'text', text: prompt },
             { type: 'image_url', image_url: { url: image.dataUrl } },
@@ -187,31 +176,27 @@ async function gradeWithApi(credentials, prompt, image, signal, fetchImpl, retry
       if (!response.ok) {
         const status = response.status;
         await response.body?.cancel?.().catch(() => {});
-        if (isTransientStatus(status) && transientRetries < 1 && !signal.aborted) {
-          transientRetries += 1;
+        if (isTransientStatus(status) && !requestState.transientRetried && !signal.aborted) {
+          requestState.transientRetried = true;
           await waitBeforeRetry(retryDelayMs, signal);
           continue;
         }
-        throw new RequestError(502, apiErrors[status] ?? `DeepSeek API 请求失败（HTTP ${status}）。`);
+        throw new RequestError(502, apiErrors[status] ?? `模型 API 请求失败（HTTP ${status}）。`);
       }
       result = await response.json();
     } catch (error) {
-      if (error instanceof RequestError || signal.aborted) throw error;
-      if (transientRetries < 1) {
-        transientRetries += 1;
-        await waitBeforeRetry(retryDelayMs, signal);
-        continue;
-      }
-      throw error;
+      if (error instanceof RequestError || signal.aborted || requestState.transientRetried) throw error;
+      requestState.transientRetried = true;
+      await waitBeforeRetry(retryDelayMs, signal);
+      continue;
     }
 
     const choice = result?.choices?.[0];
-    if (choice?.finish_reason === 'length' && !lengthExpanded && !signal.aborted) {
-      lengthExpanded = true;
-      maxTokens = EXPANDED_MAX_TOKENS;
+    if (choice?.finish_reason === 'length' && requestState.maxTokens === MAX_TOKENS && !signal.aborted) {
+      requestState.maxTokens = EXPANDED_MAX_TOKENS;
       continue;
     }
-    if (choice?.finish_reason !== 'stop') throw new RequestError(502, 'DeepSeek API 未返回完整的评分结果。');
+    if (choice?.finish_reason !== 'stop') throw new RequestError(502, '模型 API 未返回完整的评分结果。');
     return choice.message?.content;
   }
 }
@@ -232,19 +217,14 @@ function reconcileReasoningEffort(controls, modelInfo) {
   return next;
 }
 
-async function gradeWithAccount(account, prompt, image, signal, target, retryDelayMs) {
-  let maxTokens = MAX_TOKENS;
-  let transientRetries = 0;
-  let lengthExpanded = false;
-  let attachment = null;
-
+async function gradeWithAccount(account, prompt, image, signal, target, retryDelayMs, requestState) {
   while (true) {
     signal.throwIfAborted();
     try {
       const callConfig = {
         provider: target.provider,
         model: target.model,
-        maxTokens,
+        maxTokens: requestState.maxTokens,
       };
       if (target.reasoningEffort !== undefined) {
         callConfig.reasoningEffort = target.reasoningEffort;
@@ -257,8 +237,8 @@ async function gradeWithAccount(account, prompt, image, signal, target, retryDel
         throw new RequestError(422, `当前 Harness 模型（${target.model}）未提供图片输入能力。请在 Harness 切换支持视觉的模型或改用自填 API Key。`);
       }
       signal.throwIfAborted();
-      if (!attachment) {
-        attachment = await account.attachments.saveImage({
+      if (!requestState.attachment) {
+        requestState.attachment = await account.attachments.saveImage({
           data: image.bytes,
           mediaType: image.mediaType,
           name: 'suhuang-lite-answer',
@@ -273,7 +253,7 @@ async function gradeWithAccount(account, prompt, image, signal, target, retryDel
         signal,
         messages: [{ role: 'user', content: [
           { type: 'text', text: prompt },
-          { type: 'image', attachment },
+          { type: 'image', attachment: requestState.attachment },
         ] }],
       })) {
         if (chunk.type === 'block-end' && chunk.block.type === 'text') blocks.set(chunk.index, chunk.block.text);
@@ -287,18 +267,17 @@ async function gradeWithAccount(account, prompt, image, signal, target, retryDel
         return [...blocks.entries()].sort(([left], [right]) => left - right).map(([, text]) => text).join('');
       }
       if (finishKind === 'length' || finishKind === 'max-tokens') {
-        if (!lengthExpanded && !signal.aborted) {
-          lengthExpanded = true;
-          maxTokens = EXPANDED_MAX_TOKENS;
+        if (requestState.maxTokens === MAX_TOKENS && !signal.aborted) {
+          requestState.maxTokens = EXPANDED_MAX_TOKENS;
           continue;
         }
         throw accountError(finishCode, target);
       }
       if ((finishKind === null || finishKind === 'error' || finishCode === 'RATE_LIMIT')
         && !NON_RETRYABLE_ACCOUNT_CODES.has(finishCode)
-        && transientRetries < 1
+        && !requestState.transientRetried
         && !signal.aborted) {
-        transientRetries += 1;
+        requestState.transientRetried = true;
         await waitBeforeRetry(retryDelayMs, signal);
         continue;
       }
@@ -306,8 +285,8 @@ async function gradeWithAccount(account, prompt, image, signal, target, retryDel
     } catch (error) {
       if (error instanceof RequestError || signal.aborted) throw error;
       const code = error?.code;
-      if (!NON_RETRYABLE_ACCOUNT_CODES.has(code) && transientRetries < 1 && !signal.aborted) {
-        transientRetries += 1;
+      if (!NON_RETRYABLE_ACCOUNT_CODES.has(code) && !requestState.transientRetried) {
+        requestState.transientRetried = true;
         await waitBeforeRetry(retryDelayMs, signal);
         continue;
       }
@@ -328,10 +307,21 @@ export async function prepareGrader({
   if (mode !== 'api' && mode !== 'harness') {
     throw new RequestError(400, '请选择模型连接方式。');
   }
-  const models = await describeModels({ credentials, account, selection });
-  if (mode === 'api' && !models.apiKeySet) throw new RequestError(422, '请先保存自己的 DeepSeek API Key。');
-  const target = models.harnessModel;
-  if (mode === 'harness') {
+  let target;
+  let key;
+  let customEndpoint;
+  if (mode === 'api') {
+    customEndpoint = resolveChatCompletionsUrl(customApi?.baseUrl);
+    const record = await credentials.readRecord(CREDENTIAL);
+    const payload = record?.kind === 'grant' ? record.payload : undefined;
+    key = payload?.key;
+    if (typeof key !== 'string' || !key) throw new RequestError(422, '请先保存自己的 API Key。');
+    if (payload.origin && payload.origin !== new URL(customEndpoint).origin) {
+      throw new RequestError(422, '请为当前自定义 API 服务地址保存对应的 API Key。');
+    }
+  } else {
+    const models = await describeModels({ credentials, account, selection });
+    target = models.harnessModel;
     if (!target || !target.available) {
       throw new RequestError(422, '当前 Harness 没有可用的模型通道，请先在 Harness 中配置默认模型或登录账户。');
     }
@@ -346,7 +336,6 @@ export async function prepareGrader({
   const customModel = typeof customApi?.model === 'string' && customApi.model.trim()
     ? customApi.model.trim()
     : API_MODEL;
-  const customEndpoint = resolveChatCompletionsUrl(customApi?.baseUrl);
 
   const activeModel = mode === 'harness'
     ? {
@@ -370,25 +359,31 @@ export async function prepareGrader({
   const grade = async ({ spec, image, signal }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
     const prompt = buildGradingPrompt(spec);
-    let text;
-    try {
-      text = mode === 'harness'
-        ? await gradeWithAccount(account, prompt, image, deadline, target, retryDelayMs)
-        : await gradeWithApi(credentials, prompt, image, deadline, fetchImpl, retryDelayMs, {
-              credentialKey: CREDENTIAL,
+    const requestState = { maxTokens: MAX_TOKENS, transientRetried: false, attachment: null };
+    const retryPrompt = `${prompt}\n\n上次结果未通过格式或分值校验。请重新阅读同一答卷，严格按指定 JSON 结构评分，只使用图中可见的作答证据。`;
+    for (const requestPrompt of [prompt, retryPrompt]) {
+      let text;
+      try {
+        deadline.throwIfAborted();
+        text = mode === 'harness'
+          ? await gradeWithAccount(account, requestPrompt, image, deadline, target, retryDelayMs, requestState)
+          : await gradeWithApi(key, requestPrompt, image, deadline, fetchImpl, retryDelayMs, requestState, {
               endpoint: customEndpoint,
               apiModel: customModel,
             });
-    } catch (error) {
-      if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
-      if (error instanceof RequestError || signal.aborted) throw error;
-      throw new RequestError(502, `无法从模型（${modelLabel}）读取评分结果，请检查网络与模型配置。`);
+        deadline.throwIfAborted();
+      } catch (error) {
+        if (deadline.aborted && !signal.aborted) throw new RequestError(504, `模型（${modelLabel}）评分超时。`);
+        if (error instanceof RequestError || signal.aborted) throw error;
+        throw new RequestError(502, `无法从模型（${modelLabel}）读取评分结果，请检查网络与模型配置。`);
+      }
+      try {
+        return parseGradeDecision(text, spec);
+      } catch {
+        // A fresh request can recover from bad JSON without changing the model's scores.
+      }
     }
-    try {
-      return parseGradeDecision(text, spec);
-    } catch {
-      throw new RequestError(422, `模型（${modelLabel}）的评分结构或分值不符合 Spec。`);
-    }
+    throw new GradeDecisionError(`模型（${modelLabel}）连续两次评分结构或分值不符合 Spec，请人工核对当前答卷。`);
   };
   grade.model = activeModel;
   return grade;

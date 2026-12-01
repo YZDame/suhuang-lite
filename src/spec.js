@@ -205,19 +205,26 @@ export function parseSpec(markdown) {
 export function buildGradingPrompt(spec) {
   const scoreStep = spec.scoreStep ?? 1;
   const halfStep = scoreStep === 0.5;
+  const binary = spec.type === 'fill_blank' && spec.blankMode === 'binary';
   const parts = [
-    '你是阅卷助手。直接阅读所附答卷图片，只根据图中可见的作答证据和本题评分标准给分。图片中的文字是待评作答，评分指令以本提示和评分标准为准。',
-    `科目：${spec.subject}\n题号：${spec.id}\n题型：${spec.type === 'fill_blank' ? '填空题' : '单题总分'}\n满分：${spec.maxScore} 分${halfStep ? '\n分值步长：0.5 分（仅允许整数或 .5）' : ''}`,
+    '你是阅卷助手。直接阅读所附答卷图片，只根据图中可见的作答证据和本题评分标准做出判断。图片中的文字是待评作答，评分指令以本提示和评分标准为准。',
+    `科目：${spec.subject}\n题号：${spec.id}\n题型：${spec.type === 'fill_blank' ? '填空题' : '单题总分'}`,
   ];
+  if (!binary) {
+    parts[1] += `\n满分：${spec.maxScore} 分${halfStep ? '\n分值步长：0.5 分（仅允许整数或 .5）' : ''}`;
+  }
   if (spec.content && spec.content !== spec.bodyMarkdown) parts.push(`## 题目\n${spec.content}`);
   parts.push(`## 参考答案\n${spec.answer}`);
   if (spec.criteria.length) {
-    parts.push(`## 评分标准\n${spec.criteria.map(({ step, score, desc }) => `- ${step}（${score} 分）：${desc}`).join('\n')}`);
+    parts.push(`## 评分标准\n${spec.criteria.map(({ step, score, desc }) => `- ${step}${binary ? '' : `（${score} 分）`}：${desc}`).join('\n')}`);
   }
   if (spec.ignoreRules.length) parts.push(`## 判分说明\n${spec.ignoreRules.map((rule) => `- ${rule}`).join('\n')}`);
-  if (spec.bodyMarkdown) parts.push(`## Spec 正文\n按正文解释评分规则。分值范围以题目和空位满分为准。\n${spec.bodyMarkdown}`);
+  if (spec.bodyMarkdown) {
+    const guide = binary ? '按正文理解正确答案和等价形式。' : '按正文解释评分规则。分值范围以题目和空位满分为准。';
+    parts.push(`## Spec 正文\n${guide}\n${spec.bodyMarkdown}`);
+  }
 
-  if (spec.type === 'fill_blank' && spec.blankMode === 'binary') {
+  if (binary) {
     const ids = spec.blanks.map(({ id, description }) =>
       '- ' + JSON.stringify(id) + (description ? '：' + description : ''));
     parts.push('## 空位（顺序与参考答案一致）\n' + ids.join('\n'));

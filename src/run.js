@@ -23,6 +23,12 @@ export class RequestError extends Error {
   }
 }
 
+export class GradeDecisionError extends RequestError {
+  constructor(message) {
+    super(422, message);
+  }
+}
+
 export function validateImage(dataUrl) {
   if (typeof dataUrl !== 'string' || dataUrl.length > 4 * Math.ceil(MAX_IMAGE_BYTES / 3) + 24) {
     throw new RequestError(422, '答题图片超过 6 MiB 或格式无效。');
@@ -291,7 +297,11 @@ export class RunController {
       run.phase = 'ready';
     } catch (error) {
       if (this.run !== run || run.abort !== abort || abort.signal.aborted) return;
-      this.finish(run, 'error', error instanceof RequestError ? error.message : '模型评分未完成。请检查模型设置后重新启动。');
+      const reviewStop = error instanceof GradeDecisionError;
+      this.finish(run, 'error', error instanceof RequestError ? error.message : '模型评分未完成。请检查模型设置后重新启动。', {
+        preserveImage: reviewStop && run.keepFlaggedPreview,
+        reviewStop,
+      });
     }
   }
 

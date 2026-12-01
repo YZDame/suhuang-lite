@@ -11,7 +11,7 @@
 
 ## Skills 维护与分发
 
-当前 suhuang-spec 的 validate.mjs 直接引用 src/spec.js，examples 也在仓库根目录；suhuang-adapter 和 suhuang-stats 文档引用 DSH。先提取版本化 Spec/统计格式契约、校验器和可独立安装的示例。每个 Skill 的宿主无关正文与宿主专属指引分离。
+当前 suhuang-spec 的 validate.mjs 直接引用 src/spec.js，examples 也在仓库根目录；suhuang-spec 和 suhuang-stats 文档引用 DSH。先提取版本化 Spec/统计格式契约、校验器和可独立安装的示例。每个 Skill 的宿主无关正文与宿主专属指引分离。
 
 先在 Lite 统一维护，CI 从同一源打包 DSH、WorkBuddy（验证实际格式后）及其他 Agent Skills。若需要独立社区发布节奏，创建 suhuang-skills 作为公开源码/分发仓库，通过固定核心版本或生成产物同步；不得手工双写解析器或评分规则。分发包附 MIT LICENSE 和兼容版本。
 

@@ -11,7 +11,7 @@ import { createExecutor } from '../chrome/executor.js';
 import { createRuntime } from '../index.js';
 import { BRIDGE_PATH, EXTENSION_ID, EXTENSION_ORIGIN, UI_PATH } from '../src/http.js';
 import { openLocalState } from '../src/local-state.js';
-import { prepareGrader, saveApiKey } from '../src/model.js';
+import { prepareGrader, resolveChatCompletionsUrl, saveApiKey } from '../src/model.js';
 import { RunController, validateImage } from '../src/run.js';
 import { parseSpec } from '../src/spec.js';
 
@@ -144,7 +144,29 @@ test('API Key flow grades two cards, claims once, and counts only verified nativ
   assert.equal(requests[0].url, 'https://api.deepseek.com/chat/completions');
   assert.equal(requests[0].headers.Authorization, `Bearer ${key}`);
   assert.equal(requests[0].body.model, 'deepseek-flash');
+  assert.deepEqual(requests[0].body.thinking, { type: 'disabled' });
+  assert.deepEqual(requests[0].body.response_format, { type: 'json_object' });
   assert.equal(requests[0].body.messages[0].content[1].image_url.url, png);
+});
+
+test('Chat Completions URL accepts provider base paths and full endpoints', () => {
+  assert.equal(resolveChatCompletionsUrl('https://example.invalid'), 'https://example.invalid/v1/chat/completions');
+  assert.equal(resolveChatCompletionsUrl('https://example.invalid/api/v1/'), 'https://example.invalid/api/v1/chat/completions');
+  assert.equal(resolveChatCompletionsUrl('https://example.invalid/api/v1/chat/completions?route=vision'),
+    'https://example.invalid/api/v1/chat/completions?route=vision');
+  assert.equal(resolveChatCompletionsUrl('https://example.invalid/api/v1/?route=vision'),
+    'https://example.invalid/api/v1/chat/completions?route=vision');
+  assert.throws(() => resolveChatCompletionsUrl('invalid-url'), /Base URL/);
+});
+
+test('API credentials from older installs remain usable and new keys are scoped to their saved origin', async () => {
+  const credentials = fakeCredentials();
+  await credentials.modifyRecord('dsh-suhuang-lite/deepseek-api', () => ({ kind: 'grant', payload: { key } }));
+  const customApi = { baseUrl: 'https://example.invalid/v1', model: 'vision' };
+  assert.equal((await prepareGrader({ credentials, mode: 'api', customApi })).model.model, 'vision');
+  await saveApiKey(credentials, key, 'https://example.invalid');
+  assert.equal((await prepareGrader({ credentials, mode: 'api', customApi })).model.model, 'vision');
+  await assert.rejects(prepareGrader({ credentials, mode: 'api' }), /当前自定义 API 服务地址/);
 });
 
 test('The Chrome executor and HTTP Host complete one synthetic paper together', async t => {
@@ -316,9 +338,13 @@ test('Chrome bridge pins the extension origin, rejects web or other extension or
   assert.equal((await f.status()).connected, true);
 });
 
-test('Invalid images, failed score validation, and low confidence never create a claim', async t => {
+test('Invalid images, repeated invalid scores, and low confidence never create a claim', async t => {
   let text = '{"suggested_score":6,"confidence":0.99}';
-  const f = await fixture(t, { fetchImpl: async () => apiResponse(text) });
+  let requests = 0;
+  const f = await fixture(t, { fetchImpl: async () => {
+    requests += 1;
+    return apiResponse(text);
+  } });
   let runId = await startApi(f);
   const wrongImage = 'data:image/png;base64,dGVzdA==';
   assert.equal((await f.bridge('card', { runId, paperKey, imageData: wrongImage })).status, 422);
@@ -328,12 +354,48 @@ test('Invalid images, failed score validation, and low confidence never create a
   await f.bridge('card', { runId, paperKey, imageData: png });
   assert.equal((await f.waitForPhase('error')).decision, null);
   assert.equal((await f.bridge('claim', { runId, paperKey })).status, 409);
+  assert.equal(requests, 2);
+  const review = await f.status();
+  assert.equal(review.reviewStop, true);
+  assert.match(review.error, /连续两次.*人工核对/);
+  assert.equal((await (await f.ui('preview')).json()).imageData, png);
+
+  assert.equal((await f.ui('save-settings', { settings: { keepFlaggedPreview: false } })).status, 200);
+  assert.equal((await f.start()).status, 200);
+  runId = (await f.poll()).runId;
+  await f.bridge('card', { runId, paperKey, imageData: png });
+  assert.equal((await f.waitForPhase('error')).decision, null);
+  assert.equal((await f.status()).reviewStop, true);
+  assert.equal((await (await f.ui('preview')).json()).imageData, null);
+  assert.equal(requests, 4);
+
   text = '{"suggested_score":3,"confidence":0.25}';
   assert.equal((await f.start()).status, 200);
   runId = (await f.poll()).runId;
   await f.bridge('card', { runId, paperKey, imageData: png });
   assert.equal((await f.waitForPhase('error')).decision, null);
   assert.match((await f.status()).error, /0\.25/);
+});
+
+test('A malformed scoring response retries against the same image within the original deadline', async t => {
+  const requests = [];
+  const responseSteps = [
+    () => new Response(null, { status: 503 }),
+    () => apiResponse('not JSON'),
+    () => apiResponse(),
+  ];
+  const f = await fixture(t, { retryDelayMs: 0, fetchImpl: async (_url, options) => {
+    requests.push({ signal: options.signal, content: JSON.parse(options.body).messages[0].content });
+    return responseSteps.shift()();
+  } });
+  const runId = await startApi(f);
+  assert.equal((await giveCard(f, runId)).decision.score, 4);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests[0].content, requests[1].content);
+  assert.equal(requests[2].signal, requests[0].signal);
+  assert.deepEqual(requests[2].content[1], { type: 'image_url', image_url: { url: png } });
+  assert.ok(requests[2].content[0].text.startsWith(requests[0].content[0].text));
+  assert.match(requests[2].content[0].text, /上次结果未通过/);
 });
 
 test('An unacknowledged claim times out without permitting a retry', async () => {
@@ -980,7 +1042,7 @@ test('Dodo activation gates grading, scopes the product, supports revocation and
         }
         return Response.json({ valid: isValid });
       }
-      modelRequests.push({ url, auth: options.headers.Authorization });
+      modelRequests.push({ url, auth: options.headers.Authorization, body: JSON.parse(options.body) });
       return apiResponse();
     },
   });
@@ -1003,19 +1065,32 @@ test('Dodo activation gates grading, scopes the product, supports revocation and
     key: 'sk-custom-router-999',
   });
   assert.equal(customRes.status, 200);
-  assert.deepEqual((await customRes.json()).customApi, {
-    baseUrl: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat-v3',
-  });
-  assert.equal((await f.start()).status, 200);
+  const customStatus = await customRes.json();
+  assert.deepEqual(customStatus.customApi, { baseUrl: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat-v3' });
+  assert.equal(JSON.stringify(customStatus).includes('sk-custom-router-999'), false);
+  assert.equal((await f.ui('save-custom-api', { baseUrl: 'https://other.example/v1' })).status, 422);
+  assert.equal((await f.ui('save-custom-api', { baseUrl: 'https://other.example/v1', key: 'bad' })).status, 422);
+  assert.deepEqual((await f.status()).customApi, customStatus.customApi);
+  const savedMode = await f.ui('save-settings', { settings: { defaultMode: 'api' } });
+  assert.equal(savedMode.status, 200);
+  assert.equal((await savedMode.json()).settings.defaultMode, 'api');
+  const started = await f.ui('start', { specText, specName });
+  assert.equal(started.status, 200);
+  assert.equal((await started.json()).activeModel.model, 'deepseek/deepseek-chat-v3');
   const customRun = (await f.poll()).runId;
   const { decision } = await giveCard(f, customRun, nextPaperKey);
   assert.equal(decision.score, 4);
   const submitted = claimParams(customRun, decision);
   assert.equal((await f.bridge('claim', submitted)).status, 200);
   assert.equal((await f.bridge('submitted', { ...submitted, ended: true })).status, 200);
-  assert.deepEqual(modelRequests.at(-1), {
-    url: 'https://openrouter.ai/api/v1/chat/completions', auth: 'Bearer sk-custom-router-999',
-  });
+  assert.equal(modelRequests.length, 1);
+  const [{ url, auth, body }] = modelRequests;
+  assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(auth, 'Bearer sk-custom-router-999');
+  assert.equal(body.model, 'deepseek/deepseek-chat-v3');
+  assert.deepEqual(body.messages[0].content[1], { type: 'image_url', image_url: { url: png } });
+  assert.equal(Object.hasOwn(body, 'thinking'), false);
+  assert.equal(Object.hasOwn(body, 'response_format'), false);
   assert.equal((await f.ui('stop')).status, 200);
   const report = await (await f.ui('stats')).json();
   assert.equal(report.format, 'suhuang-lite-stats-v1');
@@ -1029,4 +1104,12 @@ test('Dodo activation gates grading, scopes the product, supports revocation and
   const cleared = await (await f.ui('license-clear')).json();
   assert.deepEqual(cleared.license, { active: false, stored: false, syncError: null });
   assert.equal(deactivated.length, 2);
+  await f.runtime.close();
+  const reopened = openLocalState(f.directory);
+  try {
+    assert.equal(reopened.getSettings().defaultMode, 'api');
+    assert.deepEqual(reopened.getCustomApiConfig(), customStatus.customApi);
+  } finally {
+    reopened.close();
+  }
 });

@@ -63,7 +63,7 @@ window.__ModuleLoader__.load({
         sourceSession: '当前会话模型',
         sourceDefault: 'Harness 默认模型',
         sourceFallback: '内置账户通道',
-        sourceApi: '官方 API Key',
+        sourceApi: '自定义 API',
         accountFiles: 'Harness 模式使用当前会话或默认模型通道；图片仅在当前评分流程中传给所选模型。',
         key: 'DeepSeek API Key',
         save: '保存',
@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
         changeKey: '更换密钥',
         cancel: '取消',
         keySet: 'API Key 已就绪',
-        keyMissing: '尚未配置 DeepSeek API Key',
+        keyMissing: '尚未配置 API Key',
         start: '启动阅卷',
         stop: '停止阅卷',
         stoppingBtn: '正在停止…',
@@ -128,11 +128,12 @@ window.__ModuleLoader__.load({
         proLockedLink: '购买激活码 ↗',
         proModeSourceLabel: '模型通道',
         proModeHarnessOption: 'DeepSeek Harness 模型',
-        proModeApiOption: '自定义 API Key',
+        proModeApiOption: '自定义 API',
+        customApiHint: '请填写支持图片输入的 OpenAI 兼容 Chat Completions 接口。',
         customBaseUrlLabel: 'Base URL',
         customModelLabel: 'Model ID',
         customApiKeyLabel: 'API Key',
-        customApiKeySavedPlaceholder: '已配置密钥（留空保持不变，输入新密钥可覆盖）',
+        customApiKeySavedPlaceholder: '同一服务地址留空可保留密钥',
         customApiSaveBtn: '保存配置',
         customApiSavedHint: '自定义 API 配置已保存',
         docsLink: '使用说明 ↗',
@@ -188,7 +189,7 @@ window.__ModuleLoader__.load({
         sourceSession: 'Active session model',
         sourceDefault: 'Harness default model',
         sourceFallback: 'Built-in account route',
-        sourceApi: 'Official API key',
+        sourceApi: 'Custom API',
         accountFiles: 'Harness mode uses your active session or default Harness model; answer images stay scoped to this run.',
         key: 'DeepSeek API key',
         save: 'Save',
@@ -253,11 +254,12 @@ window.__ModuleLoader__.load({
         proLockedLink: 'Buy an activation code ↗',
         proModeSourceLabel: 'Model source',
         proModeHarnessOption: 'DeepSeek Harness',
-        proModeApiOption: 'Custom API Key',
+        proModeApiOption: 'Custom API',
+        customApiHint: 'Use an OpenAI-compatible Chat Completions endpoint that supports image input.',
         customBaseUrlLabel: 'Base URL',
         customModelLabel: 'Model ID',
         customApiKeyLabel: 'API Key',
-        customApiKeySavedPlaceholder: 'API key saved (leave blank to keep, or enter new key)',
+        customApiKeySavedPlaceholder: 'Leave blank to keep the key for the same API host',
         customApiSaveBtn: 'Save config',
         customApiSavedHint: 'Custom API configuration saved',
         docsLink: 'User guide ↗',
@@ -1373,11 +1375,10 @@ window.__ModuleLoader__.load({
       const running = status?.active === true;
       const browserConnected = !offline && status?.readyTabs === 1;
       const tabAttached = !offline && Boolean(status?.connected);
-      const modelReady = mode === 'official'
-        ? false
-        : mode === 'api'
-          ? Boolean(status?.apiKeySet)
-          : status?.accountStatus === 'ready';
+      const activeModel = running ? status?.activeModel : null;
+      const modelReady = Boolean(activeModel) || (mode === 'api'
+        ? Boolean(status?.apiKeySet)
+        : mode === 'harness' && status?.accountStatus === 'ready');
       const savedSpec = status?.savedSpec ?? null;
       const activeSpec = spec
         ? (savedSpec?.specName === spec.specName ? { ...savedSpec, ...spec } : spec)
@@ -1410,14 +1411,14 @@ window.__ModuleLoader__.load({
               : t('connectHelp');
 
       const customModelName = status?.customApi?.model || 'deepseek-flash';
-      const conciseModelLabel = mode === 'official'
+      const conciseModelLabel = activeModel?.model ?? (mode === 'official'
         ? t('officialChannel')
         : mode === 'api'
           ? customModelName
-          : (harnessTarget?.model || t('harness'));
+          : (harnessTarget?.model || t('harness')));
 
       const modelRowStatus = offline ? 'idle' : modelReady ? 'ok' : 'warn';
-      const modelRowDetail = mode === 'official'
+      const modelRowDetail = activeModel ? activeModel.model : mode === 'official'
         ? t('officialNeedLogin')
         : mode === 'api'
           ? `${customModelName} · ${status?.apiKeySet ? t('keySet') : t('keyMissing')}`
@@ -1594,7 +1595,6 @@ window.__ModuleLoader__.load({
                 }
               } : () => perform(async () => setStatus(await request('start', {
                 ...(spec ? spec : {}),
-                mode,
                 harnessSelection: selectionRef.current,
               }))),
             }, running ? (stopping || status?.phase === 'stopping' ? t('stoppingBtn') : t('stop')) : t('start')),
@@ -1736,6 +1736,7 @@ window.__ModuleLoader__.load({
       const [apiKeyInput, setApiKeyInput] = useState('');
       const [code, setCode] = useState('');
       const customInitializedRef = useRef(false);
+      const statusRevision = useRef(0);
 
       const syncCustomFields = useCallback(st => {
         if (!st?.customApi) return;
@@ -1770,13 +1771,14 @@ window.__ModuleLoader__.load({
         let timer;
         const lifetime = new AbortController();
         async function poll() {
+          const version = statusRevision.current;
           try {
             const st = await request(
               'status',
               { harnessSelection: selectionRef.current },
               AbortSignal.any([lifetime.signal, AbortSignal.timeout(5_000)]),
             );
-            if (!lifetime.signal.aborted) {
+            if (!lifetime.signal.aborted && version === statusRevision.current) {
               setStatus(st);
               syncCustomFields(st);
               setOffline(false);
@@ -1792,8 +1794,10 @@ window.__ModuleLoader__.load({
       }, [syncCustomFields]);
 
       useEffect(() => {
+        const version = statusRevision.current;
         request('status', { harnessSelection: sessionModel })
           .then(st => {
+            if (version !== statusRevision.current) return;
             setStatus(st);
             syncCustomFields(st);
             setOffline(false);
@@ -1802,6 +1806,7 @@ window.__ModuleLoader__.load({
       }, [sessionModel, syncCustomFields]);
 
       async function runOp(operation) {
+        statusRevision.current += 1;
         setBusy(true);
         setError('');
         setSavedHint(false);
@@ -1811,6 +1816,7 @@ window.__ModuleLoader__.load({
         } catch (failure) {
           setError(failure.message || t('requestError'));
         } finally {
+          statusRevision.current += 1;
           setBusy(false);
         }
       }
@@ -1885,9 +1891,9 @@ window.__ModuleLoader__.load({
                   className: 'sl-segmented__option',
                   'aria-pressed': proMode === 'harness' ? 'true' : 'false',
                   disabled: running || busy || offline,
-                  onClick: () => void runOp(async () => {
+                  onClick: () => runOp(async () => {
                     setStatus(await request('save-settings', {
-                      defaultMode: 'harness',
+                      settings: { defaultMode: 'harness' },
                       harnessSelection: selectionRef.current,
                     }));
                   }),
@@ -1897,9 +1903,9 @@ window.__ModuleLoader__.load({
                   className: 'sl-segmented__option',
                   'aria-pressed': proMode === 'api' ? 'true' : 'false',
                   disabled: running || busy || offline,
-                  onClick: () => void runOp(async () => {
+                  onClick: () => runOp(async () => {
                     setStatus(await request('save-settings', {
-                      defaultMode: 'api',
+                      settings: { defaultMode: 'api' },
                       harnessSelection: selectionRef.current,
                     }));
                   }),
@@ -1909,6 +1915,7 @@ window.__ModuleLoader__.load({
 
             proMode === 'harness' ? h('span', { className: 'sl-dsh-sub' },
               `${t('harnessFollowing')}：${harnessTarget?.model || '—'}`) : h('div', { className: 'sl-field-stack' },
+              h('p', { className: 'sl-note' }, t('customApiHint')),
               h('label', { className: 'sl-field-row' },
                 h('span', { className: 'sl-field-label' }, t('customBaseUrlLabel')),
                 h('input', {
@@ -1955,7 +1962,8 @@ window.__ModuleLoader__.load({
                 }),
               ),
               h('div', { className: 'sl-dsh-card__row' },
-                h('span', { className: 'sl-dsh-sub' }, savedHint ? t('customApiSavedHint') : (status?.apiKeySet ? t('keySet') : t('keyMissing'))),
+                h('span', { className: 'sl-dsh-sub', role: 'status' },
+                  [savedHint && t('customApiSavedHint'), status?.apiKeySet ? t('keySet') : t('keyMissing')].filter(Boolean).join(' · ')),
                 h('div', { className: 'sl-inline' },
                   status?.apiKeySet && h(UiButton, {
                     size: 'sm',

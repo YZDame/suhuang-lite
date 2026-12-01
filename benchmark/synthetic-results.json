@@ -1,0 +1,39 @@
+[
+  {
+    "id": "case-1",
+    "expected": 5,
+    "maxScore": 5,
+    "status": "accepted",
+    "predicted": 5,
+    "latencyMs": 1000
+  },
+  {
+    "id": "case-2",
+    "expected": 0,
+    "maxScore": 5,
+    "status": "accepted",
+    "predicted": 5,
+    "latencyMs": 1300
+  },
+  {
+    "id": "case-3",
+    "expected": 5,
+    "maxScore": 5,
+    "status": "review",
+    "latencyMs": 100
+  },
+  {
+    "id": "case-4",
+    "expected": 2.5,
+    "maxScore": 5,
+    "status": "invalid",
+    "latencyMs": 2000
+  },
+  {
+    "id": "case-5",
+    "expected": 0,
+    "maxScore": 5,
+    "status": "transport_error",
+    "latencyMs": 3000
+  }
+]

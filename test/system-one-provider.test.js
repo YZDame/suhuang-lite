@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSystemOneRequest, normalizeSystemOneResponse, requestSystemOne } from '../src/providers/aliyun-system-one.js';
+import { buildSystemOneRequest, normalizeSystemOneResponse, requestSystemOne } from '../experiments/decision-provider/aliyun-system-one.js';
 const spec = { type: 'fill_blank', blankMode: 'binary', blanks: [{ id: 'x' }, { id: 'y' }], answer: '1\n2' };
 const image = { dataUrl: 'data:image/png;base64,AA==' };
 const answer = (choice, probabilities) => ({ type: 'choice', choice, probabilities, confidence: 0.95 });

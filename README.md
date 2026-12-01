@@ -29,10 +29,11 @@
 
 ## Spec 规范与示例
 
-仓库 [`examples/`](examples/) 提供两份可直接参考的合成题模板（兼容 Obsidian YAML frontmatter，亦支持旧式 `suhuang-spec` 元数据代码块）：
+仓库 [`examples/`](examples/) 提供三份可直接参考的合成题模板（兼容 Obsidian YAML frontmatter，亦支持旧式 `suhuang-spec` 元数据代码块）：
 
 - [`examples/single-question.md`](examples/single-question.md)：`single` 单题总分模板，包含评分步骤 `criteria`、`ignore_rules` 与复核阈值配置。
 - [`examples/fill-blank.md`](examples/fill-blank.md)：`fill_blank` 多空填空模板，展示 `blanks` 空位定义、`score_step: 0.5` 半分配置与 YAML 多行块答案。
+- [`examples/fill-blank-binary.md`](examples/fill-blank-binary.md)：设置 `fill_blank_mode: binary` 后，每空按细则计满分或零分。任一空无法确定时停止并等待人工复核。填空题默认沿用按分值判分。
 
 常用 Spec 选项说明：
 

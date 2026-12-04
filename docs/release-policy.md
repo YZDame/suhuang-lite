@@ -22,4 +22,4 @@ Lite 是持续开发主线。npm 版本以 `package.json` 和 `package-lock.json
 4. 先发布预览版本（如 0.2.3-beta.1；发布 npm 预览版须使用 `npm publish --tag beta` 等 dist-tag，避免覆盖 `latest`）供合成/获准环境验证，稳定后发布正式版本。发布失败时停止推广，修复后新版本发布；不覆写已有 npm 版本或 tag。
 5. 官网只维护当前 Lite 安装与购买入口；旧仓库按单独迁移 PR/归档计划处理，不在本次文档 PR 修改其可见性。
 
-待后续根据实际 GitHub Actions 与 npm 发布配置补齐自动化；本 RFC 不声称已有发布流水线。
+推送版本标签后，`publish-npm.yml` 会校验标签与根包版本、运行检查和测试，然后通过 npm Trusted Publishing 发布通过验证的 tarball。`dsh-suhuang-lite` 的 Trusted Publisher 应绑定 `YZDame/suhuang-lite` 的 `publish-npm.yml` 和 `npm` 环境，并允许直接发布。稳定版使用 `latest`，beta 版使用 `beta`，其他预览版使用 `next`。GitHub Release 和 Chrome 扩展资产仍走各自的发布流程。
